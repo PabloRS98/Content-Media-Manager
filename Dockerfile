@@ -2,7 +2,7 @@
 # dos builds del mismo commit podían salir con bases distintas. El tag se deja
 # para que se lea qué versión es; Dependabot (ecosistema docker) sube las dos
 # cosas juntas.
-FROM python:3.12-slim@sha256:aa943ce411423c7582288f18707ff66eddcbaeb510502d747a72aeb34f30d159
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 
 # Sin .pyc en la imagen (el sistema de ficheros va en solo lectura en el compose,
 # no se pueden escribir de todos modos) y sin buffer en stdout/stderr: sin esto,
