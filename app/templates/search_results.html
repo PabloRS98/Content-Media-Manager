@@ -13,7 +13,7 @@
         <input type="hidden" name="overview" value="{{ r.overview or '' }}">
         <input type="hidden" name="genres" value="{{ r.genres or '' }}">
         <input type="hidden" name="release_date" value="{{ r.release_date or '' }}">
-        <input type="hidden" name="page_count" value="{{ r.page_count or '' }}">
+        <input type="hidden" name="page_count" value="{{ r.get('page_count') or '' }}">
         <div class="cover{% if tipo == 'podcast' %} podcast{% endif %}">
             {% if r.cover_url %}<img src="{{ r.cover_url }}" alt="" loading="lazy" decoding="async">
             {% else %}<span class="no-cover">{{ media_icon(tipo, 28) }}<span class="no-cover-title">{{ r.title }}</span></span>{% endif %}

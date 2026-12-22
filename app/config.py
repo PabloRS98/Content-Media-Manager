@@ -1,7 +1,7 @@
 """Configuracion centralizada via variables de entorno (.env)."""
 from pathlib import Path
 
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_PASSWORD = "changeme"
@@ -33,6 +33,7 @@ class Settings(BaseSettings):
 
     # Claves gratuitas para autocompletar metadatos (dejar vacio desactiva esa busqueda)
     tmdb_api_key: str = ""
+    tmdb_language: str = "es-ES"
     rawg_api_key: str = ""
     google_books_api_key: str = ""
 
@@ -84,6 +85,11 @@ class Settings(BaseSettings):
 
     def allowed_host_names(self) -> set[str]:
         return {h.strip().lower().rstrip(".") for h in self.allowed_hosts.split(",") if h.strip()}
+
+    @field_validator("tmdb_language")
+    @classmethod
+    def _idioma_tmdb(cls, value: str) -> str:
+        return value.strip() or "es-ES"
 
     @model_validator(mode="after")
     def _reject_insecure_password(self) -> "Settings":

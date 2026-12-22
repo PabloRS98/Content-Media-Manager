@@ -13,24 +13,25 @@ logger = logging.getLogger(__name__)
 BASE_URL = "https://api.themoviedb.org/3"
 IMAGE_BASE = "https://image.tmdb.org/t/p/w342"
 
-_genre_cache: dict[str, dict[int, str]] = {}
+_genre_cache: dict[tuple[str, str], dict[int, str]] = {}
 
 
 def _genre_map(kind: str) -> dict[int, str]:
     """kind: 'movie' | 'tv'. Mapa {id: nombre} cacheado en memoria."""
-    if kind in _genre_cache:
-        return _genre_cache[kind]
+    key = (kind, settings.tmdb_language)
+    if key in _genre_cache:
+        return _genre_cache[key]
     if not settings.tmdb_api_key:
         return {}
     try:
         resp = httpx.get(
             f"{BASE_URL}/genre/{kind}/list",
-            params={"api_key": settings.tmdb_api_key, "language": "es-ES"},
+            params={"api_key": settings.tmdb_api_key, "language": settings.tmdb_language},
             timeout=10,
         )
         resp.raise_for_status()
         mapping = {g["id"]: g["name"] for g in resp.json().get("genres", [])}
-        _genre_cache[kind] = mapping
+        _genre_cache[key] = mapping
         return mapping
     except Exception as e:
         log_fallo_api(logger, "Fallo al obtener géneros TMDB (%s)", kind, exc=e)
@@ -41,7 +42,7 @@ def _search(endpoint: str, media_label: str, query: str, limit: int, year: int |
     if not settings.tmdb_api_key:
         logger.warning("TMDB_API_KEY no configurada: no se puede buscar %s", media_label)
         return []
-    params = {"api_key": settings.tmdb_api_key, "query": query, "language": "es-ES"}
+    params = {"api_key": settings.tmdb_api_key, "query": query, "language": settings.tmdb_language}
     if year:
         params["primary_release_year" if endpoint == "movie" else "first_air_date_year"] = year
     try:
@@ -86,7 +87,10 @@ def find_by_imdb_id(imdb_id: str, media_type: str) -> dict | None:
     try:
         resp = httpx.get(
             f"{BASE_URL}/find/{imdb_id}",
-            params={"api_key": settings.tmdb_api_key, "external_source": "imdb_id", "language": "es-ES"},
+            params={
+                "api_key": settings.tmdb_api_key, "external_source": "imdb_id",
+                "language": settings.tmdb_language,
+            },
             timeout=10,
         )
         resp.raise_for_status()
@@ -155,7 +159,10 @@ def get_movie_details(tmdb_id: str) -> dict | None:
     try:
         resp = httpx.get(
             f"{BASE_URL}/movie/{tmdb_id}",
-            params={"api_key": settings.tmdb_api_key, "language": "es-ES", "append_to_response": "credits"},
+            params={
+                "api_key": settings.tmdb_api_key, "language": settings.tmdb_language,
+                "append_to_response": "credits",
+            },
             timeout=10,
         )
         resp.raise_for_status()
@@ -186,7 +193,10 @@ def get_tv_details(tmdb_id: str) -> dict | None:
     try:
         resp = httpx.get(
             f"{BASE_URL}/tv/{tmdb_id}",
-            params={"api_key": settings.tmdb_api_key, "language": "es-ES", "append_to_response": "credits"},
+            params={
+                "api_key": settings.tmdb_api_key, "language": settings.tmdb_language,
+                "append_to_response": "credits",
+            },
             timeout=10,
         )
         resp.raise_for_status()
@@ -224,7 +234,7 @@ def _fetch_una_temporada(tmdb_id: str, sn: int) -> list[dict]:
     try:
         resp = httpx.get(
             f"{BASE_URL}/tv/{tmdb_id}/season/{sn}",
-            params={"api_key": settings.tmdb_api_key, "language": "es-ES"},
+            params={"api_key": settings.tmdb_api_key, "language": settings.tmdb_language},
             timeout=10,
         )
         resp.raise_for_status()
