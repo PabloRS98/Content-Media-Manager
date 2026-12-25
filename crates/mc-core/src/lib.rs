@@ -1,0 +1,21 @@
+pub mod auth;
+pub mod config;
+pub mod covers;
+pub mod db;
+pub mod domain;
+pub mod duplicates;
+pub mod error;
+pub mod exports;
+pub mod imports;
+pub mod markdown;
+pub mod migrations;
+pub mod models;
+pub mod net;
+pub mod numeros;
+pub mod providers;
+pub mod repo;
+pub mod sync;
+pub mod webhooks;
+
+pub use db::Database;
+pub use error::{McError, Result};

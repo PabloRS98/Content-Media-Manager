@@ -48,3 +48,6 @@ migrations/versions/__pycache__/
 .claude/
 .freebuff/
 .coverage
+
+# Rust build artifacts
+/target/

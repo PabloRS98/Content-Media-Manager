@@ -1,0 +1,3 @@
+[workspace]
+resolver = "2"
+members = ["crates/mc-core", "crates/mc-server", "crates/mc-desktop"]

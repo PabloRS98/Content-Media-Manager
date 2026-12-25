@@ -1,0 +1,8 @@
+[package]
+name = "mc-desktop"
+version = "2.0.0"
+edition = "2021"
+description = "Media Catalog v2.0 desktop shell (stub for Macro-Bloque 1)"
+
+[dependencies]
+mc-core = { path = "../mc-core" }
