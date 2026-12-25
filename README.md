@@ -13,17 +13,29 @@ Linux, macOS) powered by **Tauri v2**.
 
 ![Home](docs/screenshots/home.png)
 
-<details>
-<summary>More screenshots (catalog, movies, series, games, podcasts, item detail, stats, import)</summary>
+## Download & Install
 
-![Books](docs/screenshots/catalog.png)
+[![Download Windows](https://img.shields.io/badge/Windows-.exe%20%2F%20.msi-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/PabloRS98/Content-Media-Manager/releases/latest)
+[![Download Linux](https://img.shields.io/badge/Linux-.AppImage%20%2F%20.deb-FCC624?style=for-the-badge&logo=linux&logoColor=black)](https://github.com/PabloRS98/Content-Media-Manager/releases/latest)
+[![Download macOS](https://img.shields.io/badge/macOS-.dmg-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/PabloRS98/Content-Media-Manager/releases/latest)
+[![Docker GHCR](https://img.shields.io/badge/Docker-ghcr.io-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/PabloRS98/Content-Media-Manager/pkgs/container/content-media-manager)
+
+> **Note on unsigned desktop installers**: All desktop installers are built automatically in GitHub Actions at zero cost without a paid code-signing certificate. On first launch, Windows SmartScreen or macOS Gatekeeper may ask you to confirm (*More info → Run anyway* / *Right-click → Open*).
+
+<details>
+<summary>More screenshots (onboarding, catalog, movies, series, games, podcasts, item detail, calendar, stats, import, settings)</summary>
+
+![Onboarding & visible media](docs/screenshots/bienvenida.png)
+![Catalog](docs/screenshots/catalog.png)
 ![Movies](docs/screenshots/peliculas.png)
 ![Series](docs/screenshots/series.png)
 ![Games](docs/screenshots/juegos.png)
 ![Podcasts](docs/screenshots/podcast.png)
 ![Item detail](docs/screenshots/detail.png)
+![Monthly calendar](docs/screenshots/calendario.png)
 ![Stats](docs/screenshots/stats.png)
 ![Import](docs/screenshots/importar.png)
+![Settings & category colors](docs/screenshots/ajustes.png)
 
 </details>
 
@@ -32,7 +44,8 @@ Linux, macOS) powered by **Tauri v2**.
 - **Rust workspace (`mc-core` + `mc-server` + `mc-desktop`)**: single static-linked server binary with embedded templates and static assets (`rust-embed`), bundled SQLite (`rusqlite`), `rustls-tls`, and built-in `--healthcheck` (no Python or `curl` inside the Docker image).
 - **7 media types**: books, movies, series, anime, manga, video games, and podcasts.
 - **8 statuses**: `wishlist`, `pendiente`, `en_progreso`, `al_dia`, `en_pausa`, `completado`, `abandonado`, `descartado`.
-- **Calma Editorial y Desplegables UI**: calm editorial layout powered by progressive-disclosure dropdowns/accordions, 5 WCAG AA themes (`vintage-dark`, `vintage-light`, `oled-black`, `nordic-slate`, `clean-light`), a unified `Ctrl+K` / `/` search & add palette (local + live internet search + URL/ISBN detection), mobile bottom bar with quick theme switcher in `Más ▾`, card `⋯` menus, and poster sizes `S/M/L`, list, and table views.
+- **Calma Editorial y Desplegables UI**: calm editorial layout powered by progressive-disclosure dropdowns/accordions, 5 WCAG AA themes (upward `Tema ▴` popover on desktop + quick selector inside `Más ▾` on mobile), a unified `Ctrl+K` / `/` search & add palette (local + live internet search + URL/ISBN detection), card `⋯` menus, and poster sizes `S/M/L`, list, and table views.
+- **Quick Onboarding (`/bienvenida`), visible media & custom colors**: 30-second interactive guide explaining the basics, per-user toggle to show only the media types you actually use (hiding the rest without deleting any data), and live **custom color pickers** for each category with one-click reset.
 - **Zero-config keyless metadata**: Open Library, Google Books (low volume), Wikipedia, TVMaze, AniList (Anime/Manga), Steam Store (2:3 `library_600x900.jpg` covers), HowLongToBeat, and iTunes Search + full RSS 2.0 / Atom feeds (no 50-episode cap) work out of the box with zero keys.
 - **Optional BYOK Wizard (`/ajustes`)**: guided links, format auto-detection, and live `"Probar"` buttons for TMDB, RAWG, IGDB, Google Books (higher quota), Steam library import & auto-sync, RetroAchievements, Trakt, and Telegram notifications.
 - **Rich tracking**: rewatches/rereads (`consumos`), quotes, reading sessions, annual goals, ranked/smart/shared household lists, per-episode ratings/timestamp notes & `<audio>` playback, Undo toasts, duplicate detector & merger, 365-day heatmap, 7-column monthly calendar + RFC 5545 `.ics` export, and shareable *Wrapped* PNG summary.
