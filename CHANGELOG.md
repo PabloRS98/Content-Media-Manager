@@ -5,6 +5,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.0.0] — 2026-12-25
+
 ### Changed (Media Catalog v2.0 — Rust rewrite)
 
 - Rewrote the backend and engine as a Rust workspace (`mc-core`, `mc-server`, `mc-desktop`) with bundled SQLite, `rustls-tls`, embedded templates/assets (`rust-embed`), and a built-in `--healthcheck` (no Python or `curl` in the Docker image).
