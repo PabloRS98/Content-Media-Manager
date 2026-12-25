@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-page-head">
+    <div>
+        <h1 class="mc-title">Estado del sistema</h1>
+        <p class="mc-subtitle">Media Catalog v{{ version }} · Esquema {{ schema_version }} · Zona horaria {{ timezone }}</p>
+    </div>
+</div>
+
+<div class="mc-kpi-row">
+    <div class="mc-kpi"><span class="mc-kpi-val">{{ backups | length }}</span><span class="mc-kpi-lbl">Backups locales</span></div>
+    <div class="mc-kpi"><span class="mc-kpi-val">{{ missing_covers }}</span><span class="mc-kpi-lbl">Sin portada</span></div>
+    <div class="mc-kpi"><span class="mc-kpi-val">{{ jobs | length }}</span><span class="mc-kpi-lbl">Tareas activas</span></div>
+</div>
+
+<div class="mc-panel">
+    <h3 class="mc-eyebrow" style="margin-top:0;">Tareas de fondo</h3>
+    {% for j in jobs %}
+    <div class="mc-row mc-between" style="padding:6px 0;border-bottom:1px solid var(--border);">
+        <strong>{{ j.name }}</strong>
+        <span class="mc-muted">{{ j.last_status }} — {{ j.last_message }}</span>
+    </div>
+    {% else %}
+    <p class="mc-muted">Sin tareas registradas todavía.</p>
+    {% endfor %}
+</div>
+
+<div class="mc-panel">
+    <h3 class="mc-eyebrow" style="margin-top:0;">Backups disponibles</h3>
+    {% for b in backups %}
+    <div class="mc-row mc-between" style="padding:6px 0;border-bottom:1px solid var(--border);">
+        <span>{{ b.name }} <span class="mc-muted">({{ b.size_kb }} KB)</span></span>
+        <a href="/estado/backup/{{ b.name }}" class="mc-btn mc-btn-sm">Descargar</a>
+    </div>
+    {% else %}
+    <p class="mc-muted">No hay archivos de backup en la carpeta configurada.</p>
+    {% endfor %}
+</div>
+
+{% if house_recs %}
+<div class="mc-panel">
+    <h3 class="mc-eyebrow" style="margin-top:0;">Recomendaciones de casa recibidas</h3>
+    {% for r in house_recs %}
+    <div style="padding:6px 0;border-bottom:1px solid var(--border);">
+        <strong>{{ r.title }}</strong> <span class="mc-muted">({{ r.from }})</span>
+        {% if r.message %}<div class="mc-muted" style="font-size:0.84rem;">{{ r.message }}</div>{% endif %}
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

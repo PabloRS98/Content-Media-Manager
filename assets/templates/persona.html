@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-page-head">
+    <div>
+        <span class="mc-eyebrow">Perfil interno</span>
+        <h1 class="mc-title">{{ nombre or 'Persona' }}</h1>
+        <p class="mc-subtitle">{{ total }} obras · {{ pct_done }}% completado{% if avg_rating is not none %} · Nota media {{ avg_rating | format_rating(escala_nota) }}{% endif %}</p>
+    </div>
+    <a href="/catalogo" class="mc-btn">Catálogo</a>
+</div>
+<div class="mc-grid">
+    {% for item in items %}
+    {% include "partials/item_card.html" %}
+    {% else %}
+    <p class="mc-muted">No hay obras asociadas a «{{ nombre }}».</p>
+    {% endfor %}
+</div>
+{% endblock %}

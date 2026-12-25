@@ -84,10 +84,8 @@ pub fn parse_jellyfin_webhook(payload: &Value) -> Option<ScrobbleEvent> {
         .get("PlayedToCompletion")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    if !played_to_completion {
-        if runtime_ticks <= 0.0 || (pos_ticks / runtime_ticks) < 0.90 {
-            return None;
-        }
+    if !played_to_completion && (runtime_ticks <= 0.0 || (pos_ticks / runtime_ticks) < 0.90) {
+        return None;
     }
 
     let item_type = payload.get("ItemType")?.as_str()?;

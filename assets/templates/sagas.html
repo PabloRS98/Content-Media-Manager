@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-page-head">
+    <div>
+        <h1 class="mc-title">Sagas</h1>
+        <p class="mc-subtitle">{{ groups | length }} franquicias agrupadas</p>
+    </div>
+</div>
+{% for g in groups %}
+<details class="mc-accordion">
+    <summary>
+        <span>{{ g.name }}</span>
+        <span class="mc-acc-meta">{{ g.done }}/{{ g.total }} ({{ g.pct }}%)</span>
+    </summary>
+    <div class="mc-accordion-body">
+        <div class="mc-progress-line" style="margin-bottom:14px;"><div class="mc-progress-fill" style="width:{{ g.pct }}%;"></div></div>
+        <div class="mc-grid size-s">
+            {% for item in g.items %}
+            {% include "partials/item_card.html" %}
+            {% endfor %}
+        </div>
+    </div>
+</details>
+{% else %}
+<p class="mc-muted">Todavía no has asignado sagas a tus obras.</p>
+{% endfor %}
+{% endblock %}

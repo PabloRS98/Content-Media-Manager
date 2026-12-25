@@ -7,18 +7,13 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "mode", rename_all = "snake_case")]
 pub enum ConnectionMode {
+    #[default]
     Local,
     RemoteDocker { url: String },
     SyncDocker { url: String, token: String },
-}
-
-impl Default for ConnectionMode {
-    fn default() -> Self {
-        ConnectionMode::Local
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

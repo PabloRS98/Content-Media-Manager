@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-page-head">
+    <div>
+        <h1 class="mc-title">Listas</h1>
+        <p class="mc-subtitle">Colecciones, rankings y listas inteligentes</p>
+    </div>
+    <button type="button" class="mc-btn mc-btn-primary" data-open-dialog="mc-new-lista">+ Nueva lista</button>
+</div>
+
+<div class="mc-grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr));">
+    {% for l in listas %}
+    <a href="/listas/{{ l.id }}" class="mc-panel" style="text-decoration:none;color:inherit;margin:0;">
+        <div class="mc-row mc-between">
+            <strong style="font-family:var(--font-display);font-size:1.15rem;">{{ l.name }}</strong>
+            <span class="mc-badge">{{ l.item_count }}</span>
+        </div>
+        {% if l.description %}<p class="mc-muted" style="font-size:0.86rem;margin:6px 0;">{{ l.description }}</p>{% endif %}
+        <div class="mc-row" style="gap:6px;margin-top:8px;">
+            {% if l.is_ranked %}<span class="mc-badge">Ranking</span>{% endif %}
+            {% if l.smart_filter_json %}<span class="mc-badge">Inteligente</span>{% endif %}
+            {% if l.is_shared_house %}<span class="mc-badge">Casa</span>{% endif %}
+        </div>
+    </a>
+    {% else %}
+    <p class="mc-muted">Aún no has creado listas.</p>
+    {% endfor %}
+</div>
+
+<dialog id="mc-new-lista" class="mc-dialog" aria-label="Nueva lista">
+    <div class="mc-dialog-head"><strong>Crear lista</strong><button type="button" class="mc-btn mc-btn-sm mc-btn-ghost" data-close-dialog>Cerrar</button></div>
+    <div class="mc-dialog-body">
+        <form method="post" action="/listas">
+            <div class="mc-field" style="margin-bottom:10px;"><label>Nombre</label><input name="name" class="mc-input" required></div>
+            <div class="mc-field" style="margin-bottom:10px;"><label>Descripción</label><textarea name="description" class="mc-textarea"></textarea></div>
+            <div class="mc-row" style="margin-bottom:10px;">
+                <label><input type="checkbox" name="is_ranked" value="1"> Ordenada (Ranking 1.º, 2.º…)</label>
+                <label><input type="checkbox" name="is_shared_house" value="1"> Compartida en casa</label>
+            </div>
+            <details class="mc-accordion">
+                <summary>▸ Lista inteligente (filtro JSON opcional)</summary>
+                <div class="mc-accordion-body">
+                    <input name="smart_filter_json" class="mc-input" placeholder='{"tipo":"pelicula","estado":"pendiente","fav":true}'>
+                </div>
+            </details>
+            <button type="submit" class="mc-btn mc-btn-primary" style="margin-top:10px;">Crear lista</button>
+        </form>
+    </div>
+</dialog>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-page-head">
+    <div>
+        <h1 class="mc-title">Cuentas</h1>
+        <p class="mc-subtitle">Elige tu perfil o crea uno nuevo para tu casa</p>
+    </div>
+</div>
+
+{% if error_msg %}
+<div class="mc-panel" style="border-color:var(--negative);">{{ error_msg }}</div>
+{% endif %}
+
+<div class="mc-form-grid" style="grid-template-columns:repeat(auto-fill,minmax(240px,1fr));">
+    {% for u in all_users %}
+    <div class="mc-panel">
+        <strong style="font-family:var(--font-display);font-size:1.25rem;">{{ u.nombre }}</strong>
+        <form method="post" action="/cuentas/entrar" style="margin-top:10px;">
+            <input type="hidden" name="usuario_id" value="{{ u.id }}">
+            {% if u.has_password %}
+            <input type="password" name="password" class="mc-input" placeholder="Contraseña" required style="margin-bottom:8px;">
+            {% endif %}
+            <button type="submit" class="mc-btn mc-btn-primary mc-btn-sm" style="width:100%;">Entrar</button>
+        </form>
+    </div>
+    {% endfor %}
+</div>
+
+<details class="mc-accordion" style="margin-top:16px;" {% if not all_users %}open{% endif %}>
+    <summary><span>+ Crear nueva cuenta</span></summary>
+    <div class="mc-accordion-body">
+        <form method="post" action="/cuentas" class="mc-form-grid">
+            <div class="mc-field"><label>Nombre</label><input name="nombre" class="mc-input" required></div>
+            <div class="mc-field"><label>Contraseña (opcional, mín. 8 caracteres)</label><input name="password" type="password" class="mc-input"></div>
+            <div class="mc-field" style="justify-content:flex-end;"><button type="submit" class="mc-btn mc-btn-primary">Crear cuenta</button></div>
+        </form>
+    </div>
+</details>
+{% endblock %}

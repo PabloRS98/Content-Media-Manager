@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-page-head">
+    <div>
+        <h1 class="mc-title">Importar y Exportar</h1>
+        <p class="mc-subtitle">Trae tu historial desde otras apps o descarga copias completas</p>
+    </div>
+    <div class="mc-row">
+        <a href="/exportar/json" class="mc-btn mc-btn-primary mc-btn-sm">Exportar JSON v2</a>
+        <a href="/exportar/csv" class="mc-btn mc-btn-sm">Exportar CSV</a>
+    </div>
+</div>
+
+{% if error_msg %}
+<div class="mc-panel" style="border-color:var(--negative);"><strong>Error:</strong> {{ error_msg }}</div>
+{% endif %}
+
+{% if report %}
+<div class="mc-panel" style="border-color:var(--positive);">
+    <strong>Importación completada ({{ report.source }})</strong>
+    <p style="margin:6px 0 0;">Creadas: <strong>{{ report.created }}</strong> · Actualizadas: <strong>{{ report.updated }}</strong> · Omitidas: <strong>{{ report.skipped }}</strong></p>
+</div>
+{% endif %}
+
+<div class="mc-form-grid" style="grid-template-columns:repeat(auto-fit,minmax(290px,1fr));">
+    <div class="mc-panel">
+        <h3 style="margin-top:0;">Restaurar JSON propio (v1/v2)</h3>
+        <form method="post" action="/importar/json" enctype="multipart/form-data">
+            <input type="file" name="file" accept=".json" class="mc-input" required>
+            <button type="submit" class="mc-btn mc-btn-primary mc-btn-sm" style="margin-top:8px;">Restaurar JSON</button>
+        </form>
+    </div>
+    <div class="mc-panel">
+        <h3 style="margin-top:0;">Letterboxd (.zip)</h3>
+        <form method="post" action="/importar/letterboxd" enctype="multipart/form-data">
+            <input type="file" name="file" accept=".zip" class="mc-input" required>
+            <button type="submit" class="mc-btn mc-btn-sm" style="margin-top:8px;">Importar Letterboxd</button>
+        </form>
+    </div>
+    <div class="mc-panel">
+        <h3 style="margin-top:0;">Goodreads / StoryGraph (CSV)</h3>
+        <form method="post" action="/importar/goodreads" enctype="multipart/form-data">
+            <input type="file" name="file" accept=".csv" class="mc-input" required>
+            <button type="submit" class="mc-btn mc-btn-sm" style="margin-top:8px;">Importar libros</button>
+        </form>
+    </div>
+    <div class="mc-panel">
+        <h3 style="margin-top:0;">IMDb (CSV)</h3>
+        <form method="post" action="/importar/imdb" enctype="multipart/form-data">
+            <input type="file" name="file" accept=".csv" class="mc-input" required>
+            <button type="submit" class="mc-btn mc-btn-sm" style="margin-top:8px;">Importar IMDb</button>
+        </form>
+    </div>
+    <div class="mc-panel">
+        <h3 style="margin-top:0;">Trakt (CSV)</h3>
+        <form method="post" action="/importar/trakt" enctype="multipart/form-data">
+            <input type="file" name="file" accept=".csv" class="mc-input" required>
+            <button type="submit" class="mc-btn mc-btn-sm" style="margin-top:8px;">Importar Trakt</button>
+        </form>
+    </div>
+    <div class="mc-panel">
+        <h3 style="margin-top:0;">Backloggd / GOG / Epic (CSV)</h3>
+        <form method="post" action="/importar/juegos" enctype="multipart/form-data">
+            <input type="file" name="file" accept=".csv" class="mc-input" required>
+            <button type="submit" class="mc-btn mc-btn-sm" style="margin-top:8px;">Importar juegos</button>
+        </form>
+    </div>
+    <div class="mc-panel">
+        <h3 style="margin-top:0;">Podcasts (OPML)</h3>
+        <form method="post" action="/importar/opml" enctype="multipart/form-data">
+            <input type="file" name="file" accept=".opml,.xml" class="mc-input" required>
+            <button type="submit" class="mc-btn mc-btn-sm" style="margin-top:8px;">Importar OPML</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

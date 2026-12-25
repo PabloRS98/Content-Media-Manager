@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-page-head">
+    <div>
+        <h1 class="mc-title">Crear obra a mano</h1>
+        <p class="mc-subtitle">Solo el título es obligatorio; despliega abajo los detalles extra que necesites.</p>
+    </div>
+    <a href="/catalogo" class="mc-btn">Volver al catálogo</a>
+</div>
+
+<form method="post" action="/agregar">
+    <div class="mc-panel">
+        <div class="mc-form-grid">
+            <div class="mc-field" style="grid-column:span 2;">
+                <label for="title">Título *</label>
+                <input id="title" name="title" class="mc-input" value="{{ prefill_title }}" required>
+            </div>
+            <div class="mc-field">
+                <label for="media_type">Tipo</label>
+                <select id="media_type" name="media_type" class="mc-select">
+                    {% for mt in media_types %}
+                    <option value="{{ mt.id }}" {% if prefill_tipo == mt.id %}selected{% endif %}>{{ mt.singular }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="mc-field">
+                <label for="status">Estado</label>
+                <select id="status" name="status" class="mc-select">
+                    {% for st in all_statuses %}
+                    <option value="{{ st.id }}" {% if st.id == 'pendiente' %}selected{% endif %}>{{ st.label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="mc-field">
+                <label for="rating">Nota</label>
+                <input id="rating" name="rating" type="number" step="0.5" min="0" max="100" class="mc-input" placeholder="Según tu escala">
+            </div>
+            <div class="mc-field">
+                <label for="completed_at">Fecha completado</label>
+                <input id="completed_at" name="completed_at" type="date" class="mc-input">
+            </div>
+        </div>
+    </div>
+
+    <details class="mc-accordion">
+        <summary>▸ Clasificación y Saga</summary>
+        <div class="mc-accordion-body">
+            <div class="mc-form-grid">
+                <div class="mc-field">
+                    <label for="generos">Géneros (separados por coma)</label>
+                    <input id="generos" name="generos" class="mc-input" placeholder="Drama, Sci-Fi">
+                </div>
+                <div class="mc-field">
+                    <label for="tags">Etiquetas</label>
+                    <input id="tags" name="tags" class="mc-input" placeholder="imprescindible, corto">
+                </div>
+                <div class="mc-field">
+                    <label for="saga">Saga / Franquicia</label>
+                    <input id="saga" name="saga" class="mc-input">
+                </div>
+                <div class="mc-field">
+                    <label for="saga_order">N.º orden</label>
+                    <input id="saga_order" name="saga_order" type="number" class="mc-input">
+                </div>
+                <div class="mc-field">
+                    <label for="priority">Prioridad</label>
+                    <select id="priority" name="priority" class="mc-select">
+                        <option value="media" selected>Media</option>
+                        <option value="alta">Alta</option>
+                        <option value="baja">Baja</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </details>
+
+    <details class="mc-accordion">
+        <summary>▸ Formato, Plataforma y Duración</summary>
+        <div class="mc-accordion-body">
+            <div class="mc-form-grid">
+                <div class="mc-field"><label for="plataforma">Dónde / Plataforma</label><input id="plataforma" name="plataforma" class="mc-input"></div>
+                <div class="mc-field"><label for="storefront">Tienda</label><input id="storefront" name="storefront" class="mc-input"></div>
+                <div class="mc-field">
+                    <label for="book_format">Formato libro</label>
+                    <select id="book_format" name="book_format" class="mc-select">
+                        <option value="">—</option>
+                        <option value="fisico">Físico</option>
+                        <option value="ebook">Ebook</option>
+                        <option value="audiolibro">Audiolibro</option>
+                    </select>
+                </div>
+                <div class="mc-field"><label for="page_count">Páginas</label><input id="page_count" name="page_count" type="number" class="mc-input"></div>
+                <div class="mc-field"><label for="volumes_total">Tomos totales</label><input id="volumes_total" name="volumes_total" type="number" class="mc-input"></div>
+                <div class="mc-field"><label for="runtime_minutes">Duración (min)</label><input id="runtime_minutes" name="runtime_minutes" type="number" class="mc-input"></div>
+                <div class="mc-field"><label for="hltb_main">HLTB Main (h)</label><input id="hltb_main" name="hltb_main" type="number" step="0.5" class="mc-input"></div>
+                <div class="mc-field"><label for="isbn">ISBN</label><input id="isbn" name="isbn" class="mc-input"></div>
+            </div>
+        </div>
+    </details>
+
+    <details class="mc-accordion">
+        <summary>▸ Portada, Título original y Sinopsis</summary>
+        <div class="mc-accordion-body">
+            <div class="mc-form-grid">
+                <div class="mc-field"><label for="original_title">Título original</label><input id="original_title" name="original_title" class="mc-input"></div>
+                <div class="mc-field"><label for="creator">Autor / Director / Estudio</label><input id="creator" name="creator" class="mc-input"></div>
+                <div class="mc-field"><label for="year">Año</label><input id="year" name="year" type="number" class="mc-input"></div>
+                <div class="mc-field"><label for="cover_url">URL de portada</label><input id="cover_url" name="cover_url" type="url" class="mc-input"></div>
+                <div class="mc-field"><label for="started_at">Fecha inicio</label><input id="started_at" name="started_at" type="date" class="mc-input"></div>
+                <div class="mc-field"><label for="release_date">Fecha estreno</label><input id="release_date" name="release_date" type="date" class="mc-input"></div>
+            </div>
+            <div class="mc-field" style="margin-top:10px;">
+                <label for="overview">Sinopsis</label>
+                <textarea id="overview" name="overview" class="mc-textarea"></textarea>
+            </div>
+        </div>
+    </details>
+
+    <div class="mc-row" style="margin-top:14px;">
+        <button type="submit" class="mc-btn mc-btn-primary">Guardar obra</button>
+    </div>
+</form>
+{% endblock %}

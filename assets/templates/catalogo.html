@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-page-head">
+    <div>
+        <h1 class="mc-title">{% if tipo %}{{ tipo | tipo_plural }}{% else %}Catálogo{% endif %}</h1>
+        <p class="mc-subtitle">{{ total }} obras encontradas</p>
+    </div>
+    <div class="mc-row">
+        <div class="mc-popover">
+            <button type="button" class="mc-btn mc-btn-sm" data-popover-trigger aria-expanded="false">Vista: {{ vista }} ▾</button>
+            <div class="mc-popover-menu" hidden>
+                <a class="mc-popover-item" href="/catalogo?vista=posters&size=s&tipo={{ tipo }}&estado={{ estado }}&genero={{ genero }}&q={{ q | urlencode }}">Pósters S</a>
+                <a class="mc-popover-item" href="/catalogo?vista=posters&size=m&tipo={{ tipo }}&estado={{ estado }}&genero={{ genero }}&q={{ q | urlencode }}">Pósters M</a>
+                <a class="mc-popover-item" href="/catalogo?vista=posters&size=l&tipo={{ tipo }}&estado={{ estado }}&genero={{ genero }}&q={{ q | urlencode }}">Pósters L</a>
+                <a class="mc-popover-item" href="/catalogo?vista=lista&tipo={{ tipo }}&estado={{ estado }}&genero={{ genero }}&q={{ q | urlencode }}">Lista compacta</a>
+                <a class="mc-popover-item" href="/catalogo?vista=tabla&tipo={{ tipo }}&estado={{ estado }}&genero={{ genero }}&q={{ q | urlencode }}">Tabla densa</a>
+            </div>
+        </div>
+        <div class="mc-popover">
+            <button type="button" class="mc-btn mc-btn-sm" data-popover-trigger aria-expanded="false">⋯</button>
+            <div class="mc-popover-menu" hidden>
+                <button type="button" id="mc-bulk-toggle" class="mc-popover-item">Selección múltiple / Lote</button>
+                <button type="button" class="mc-popover-item" hx-post="/catalogo/completar-portadas" hx-swap="none">Completar portadas</button>
+                <a href="/manual" class="mc-popover-item">+ Crear obra a mano</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Pestañas de los 7 medios -->
+<div class="mc-tabs">
+    <a href="/catalogo?vista={{ vista }}&size={{ size }}" class="mc-tab {% if not tipo %}active{% endif %}">Todos</a>
+    {% for mt in media_types %}
+    <a href="/catalogo?tipo={{ mt.id }}&vista={{ vista }}&size={{ size }}" class="mc-tab {% if tipo == mt.id %}active{% endif %}" data-tipo="{{ mt.id }}">
+        <span class="mc-tipo-dot" aria-hidden="true"></span>{{ mt.label }}
+    </a>
+    {% endfor %}
+</div>
+
+<!-- Solo 4 píldoras desplegables + buscador -->
+<form method="get" action="/catalogo" class="mc-filter-bar">
+    <input type="hidden" name="tipo" value="{{ tipo }}">
+    <input type="hidden" name="vista" value="{{ vista }}">
+    <input type="hidden" name="size" value="{{ size }}">
+    <input type="search" name="q" value="{{ q }}" class="mc-input" placeholder="Buscar título, creador, saga…" style="max-width:260px;">
+
+    <select name="estado" class="mc-select" style="width:auto;" aria-label="Estado">
+        <option value="">Estado ▾</option>
+        {% for st in all_statuses %}
+        <option value="{{ st.id }}" {% if estado == st.id %}selected{% endif %}>{{ st.label }}</option>
+        {% endfor %}
+    </select>
+
+    <select name="genero" class="mc-select" style="width:auto;" aria-label="Género">
+        <option value="">Género ▾</option>
+        {% for g in all_generos %}
+        <option value="{{ g.nombre }}" {% if genero == g.nombre %}selected{% endif %}>{{ g.nombre }}</option>
+        {% endfor %}
+    </select>
+
+    <select name="orden" class="mc-select" style="width:auto;" aria-label="Orden">
+        <option value="updated_at" {% if orden == 'updated_at' %}selected{% endif %}>Orden: Reciente</option>
+        <option value="title" {% if orden == 'title' %}selected{% endif %}>Orden: Título</option>
+        <option value="year" {% if orden == 'year' %}selected{% endif %}>Orden: Año</option>
+        <option value="rating_100" {% if orden == 'rating_100' %}selected{% endif %}>Orden: Nota</option>
+        <option value="completed_at" {% if orden == 'completed_at' %}selected{% endif %}>Orden: Completado</option>
+        <option value="duration" {% if orden == 'duration' %}selected{% endif %}>Orden: Duración</option>
+    </select>
+
+    <button type="submit" class="mc-btn mc-btn-primary mc-btn-sm">Aplicar</button>
+
+    <details class="mc-popover">
+        <summary class="mc-btn mc-btn-sm">+ Filtros ▾</summary>
+        <div class="mc-panel" style="position:absolute;right:0;top:110%;z-index:50;min-width:290px;box-shadow:var(--shadow-lg);">
+            <div class="mc-field" style="margin-bottom:8px;">
+                <label>Año desde / hasta</label>
+                <div class="mc-row" style="flex-wrap:nowrap;">
+                    <input type="number" name="year_from" value="{{ year_from }}" class="mc-input" placeholder="1990">
+                    <input type="number" name="year_to" value="{{ year_to }}" class="mc-input" placeholder="2026">
+                </div>
+            </div>
+            <div class="mc-field" style="margin-bottom:8px;">
+                <label>Nota mínima</label>
+                <input type="number" step="0.5" name="min_nota" value="{{ min_nota }}" class="mc-input" placeholder="Ej. 4">
+            </div>
+            <div class="mc-field" style="margin-bottom:8px;">
+                <label>Plataforma / Tienda</label>
+                <input type="text" name="plataforma" value="{{ plataforma }}" class="mc-input" placeholder="Netflix, Steam…">
+            </div>
+            <div class="mc-field" style="margin-bottom:8px;">
+                <label>Etiqueta</label>
+                <select name="tag" class="mc-select">
+                    <option value="">Cualquiera</option>
+                    {% for tg in all_tags %}
+                    <option value="{{ tg.name }}" {% if tag == tg.name %}selected{% endif %}>{{ tg.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="mc-field" style="margin-bottom:8px;">
+                <label>Duración máxima (min)</label>
+                <input type="number" name="max_dur" value="{{ max_dur }}" class="mc-input" placeholder="120">
+            </div>
+            <div class="mc-field" style="margin-bottom:8px;">
+                <label>Idioma</label>
+                <input type="text" name="lang" value="{{ lang }}" class="mc-input" placeholder="es, en, ja">
+            </div>
+            <label class="mc-row" style="font-size:0.85rem;margin-bottom:10px;">
+                <input type="checkbox" name="fav" value="1" {% if fav == '1' %}checked{% endif %}>
+                Solo favoritos
+            </label>
+            <button type="submit" class="mc-btn mc-btn-primary mc-btn-sm" style="width:100%;">Aplicar filtros</button>
+        </div>
+    </details>
+</form>
+
+{% if chips %}
+<div class="mc-chips">
+    {% for ch in chips %}
+    <span class="mc-chip">{{ ch.label }}</span>
+    {% endfor %}
+    <a href="/catalogo?tipo={{ tipo }}&vista={{ vista }}&size={{ size }}" class="mc-chip">Limpiar ×</a>
+</div>
+{% endif %}
+
+{% if vista == 'tabla' %}
+<div class="mc-table-wrap">
+    <table class="mc-table">
+        <thead>
+            <tr>
+                <th></th>
+                <th><a href="/catalogo?tipo={{ tipo }}&vista=tabla&orden=title&dir=asc">Título</a></th>
+                <th>Tipo</th>
+                <th><a href="/catalogo?tipo={{ tipo }}&vista=tabla&orden=year&dir=desc">Año</a></th>
+                <th>Estado</th>
+                <th><a href="/catalogo?tipo={{ tipo }}&vista=tabla&orden=rating_100&dir=desc">Nota</a></th>
+                <th>Creador</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in items %}
+            <tr>
+                <td><input type="checkbox" class="mc-bulk-check" value="{{ item.id }}" style="position:static;display:inline-block;"></td>
+                <td><a href="/item/{{ item.id }}" style="color:inherit;text-decoration:none;font-weight:600;">{{ item.title }}</a></td>
+                <td><span class="mc-badge">{{ item.media_type | tipo_label }}</span></td>
+                <td>{{ item.year or '—' }}</td>
+                <td>{{ item.status | estado_label(item.media_type) }}</td>
+                <td>{{ item.rating_100 | rating_display(escala_nota) }}</td>
+                <td class="mc-muted">{{ item.creator or '—' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% elif vista == 'lista' %}
+<div class="mc-list">
+    {% for item in items %}
+    <div class="mc-list-row" data-tipo="{{ item.media_type }}">
+        {% set csrc = item.cover_local | cover_src(item.cover_url) %}
+        {% if csrc %}
+        <img src="{{ csrc }}" alt="" class="mc-list-thumb" loading="lazy">
+        {% else %}
+        <div class="mc-list-thumb"></div>
+        {% endif %}
+        <div>
+            <a href="/item/{{ item.id }}" style="color:inherit;text-decoration:none;font-weight:700;font-family:var(--font-display);">{{ item.title }}</a>
+            <div class="mc-muted" style="font-size:0.8rem;">{{ item.media_type | tipo_label }}{% if item.year %} · {{ item.year }}{% endif %}{% if item.creator %} · {{ item.creator }}{% endif %}</div>
+        </div>
+        <div class="mc-row" style="gap:6px;">
+            <span class="mc-badge">{{ item.status | estado_label(item.media_type) }}</span>
+            <span class="mc-muted" style="font-size:0.82rem;">{{ item.rating_100 | format_rating(escala_nota) }}</span>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="mc-grid size-{{ size }}">
+    {% for item in items %}
+    {% include "partials/item_card.html" %}
+    {% else %}
+    <p class="mc-muted">No hay obras con estos filtros.</p>
+    {% endfor %}
+</div>
+{% endif %}
+
+<!-- Barra de edición en lote (oculta hasta activarla) -->
+<form id="mc-bulk-bar" class="mc-bulk-bar" method="post" action="/catalogo/lote" hidden>
+    <input type="hidden" name="ids" id="mc-bulk-ids" value="">
+    <strong id="mc-bulk-count">0 seleccionadas</strong>
+    <select name="action" class="mc-select" style="width:auto;">
+        <option value="estado">Cambiar estado</option>
+        <option value="favorito">Marcar favorito</option>
+        <option value="lista">Añadir a lista</option>
+        <option value="eliminar">Eliminar</option>
+    </select>
+    <input type="text" name="value" class="mc-input" placeholder="completado / id lista" style="width:180px;">
+    <button type="submit" class="mc-btn mc-btn-primary mc-btn-sm">Aplicar lote</button>
+    <button type="button" id="mc-bulk-cancel" class="mc-btn mc-btn-sm mc-btn-ghost">Cancelar</button>
+</form>
+
+{% if total_pages > 1 %}
+<div class="mc-pagination">
+    {% if page > 1 %}
+    <a class="mc-btn mc-btn-sm" href="/catalogo?page={{ page - 1 }}&tipo={{ tipo }}&estado={{ estado }}&genero={{ genero }}&orden={{ orden }}&dir={{ dir }}&vista={{ vista }}&size={{ size }}&q={{ q | urlencode }}">← Anterior</a>
+    {% endif %}
+    <span class="mc-muted">Página {{ page }} de {{ total_pages }}</span>
+    {% if page < total_pages %}
+    <a class="mc-btn mc-btn-sm" href="/catalogo?page={{ page + 1 }}&tipo={{ tipo }}&estado={{ estado }}&genero={{ genero }}&orden={{ orden }}&dir={{ dir }}&vista={{ vista }}&size={{ size }}&q={{ q | urlencode }}">Siguiente →</a>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ static_url('js/catalogo.js') }}" defer></script>
+{% endblock %}

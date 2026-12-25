@@ -1,0 +1,9 @@
+<button id="item-fav-{{ item.id }}"
+        type="button"
+        class="mc-btn {% if item.is_favorite %}mc-btn-primary{% endif %}"
+        hx-post="/item/{{ item.id }}/favorito"
+        hx-target="#item-fav-{{ item.id }}"
+        hx-swap="outerHTML"
+        aria-label="Favorito">
+    {% if item.is_favorite %}♥ Favorito{% else %}♡ Favorito{% endif %}
+</button>

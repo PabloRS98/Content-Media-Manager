@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-wrapped-card">
+    <p class="mc-eyebrow">Resumen anual · Wrapped</p>
+    <h1 class="mc-title" style="font-size:2.4rem;margin:8px 0;">{{ year }}</h1>
+    <div style="font-family:var(--font-display);font-size:4.2rem;font-weight:700;color:var(--accent);line-height:1;">
+        {% if stats %}{{ stats.total_completed }}{% else %}0{% endif %}
+    </div>
+    <p class="mc-subtitle" style="margin-bottom:20px;">obras completadas · racha de {% if stats %}{{ stats.streak_days }}{% else %}0{% endif %} días</p>
+
+    {% if top_items %}
+    <h3 class="mc-eyebrow">Favoritas del año</h3>
+    <div class="mc-list" style="text-align:left;margin:14px 0 22px;">
+        {% for it in top_items %}
+        <a href="/item/{{ it.id }}" class="mc-list-row" style="text-decoration:none;color:inherit;">
+            <span class="mc-badge">{{ it.media_type | tipo_label }}</span>
+            <strong>{{ it.title }}</strong>
+            <span class="mc-badge">{{ it.rating_100 | format_rating(escala_nota) }}</span>
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="mc-row" style="justify-content:center;">
+        <button type="button" id="mc-wrapped-download" class="mc-btn mc-btn-primary"
+                data-year="{{ year }}"
+                data-total="{% if stats %}{{ stats.total_completed }}{% else %}0{% endif %}"
+                data-streak="{% if stats %}{{ stats.streak_days }}{% else %}0{% endif %}">
+            Descargar imagen PNG
+        </button>
+        <a href="/estadisticas" class="mc-btn">Volver</a>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ static_url('js/stats.js') }}" defer></script>
+{% endblock %}

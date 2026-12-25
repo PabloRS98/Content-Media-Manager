@@ -189,10 +189,8 @@ pub fn compute_activity_stats(
         let rows = stmt.query_map(params![usuario_id, start_s], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
         })?;
-        for r in rows {
-            if let Ok((d, c)) = r {
-                *day_counts.entry(d).or_insert(0) += c;
-            }
+        for (d, c) in rows.flatten() {
+            *day_counts.entry(d).or_insert(0) += c;
         }
     }
 
@@ -204,11 +202,11 @@ pub fn compute_activity_stats(
     let mut streak = 0i64;
     let mut cursor = today;
     if !active_dates.contains(&cursor.format("%Y-%m-%d").to_string()) {
-        cursor = cursor - Duration::days(1);
+        cursor -= Duration::days(1);
     }
     while active_dates.contains(&cursor.format("%Y-%m-%d").to_string()) {
         streak += 1;
-        cursor = cursor - Duration::days(1);
+        cursor -= Duration::days(1);
     }
 
     let heatmap_365 = (0..365)

@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-page-head">
+    <div>
+        <h1 class="mc-title">Ajustes</h1>
+        <p class="mc-subtitle">Perfil, apariencia, claves API y conexión</p>
+    </div>
+    <form method="post" action="/cuentas/salir">
+        <button type="submit" class="mc-btn mc-btn-sm">Cerrar sesión</button>
+    </form>
+</div>
+
+<details class="mc-accordion" open>
+    <summary><span>Perfil y preferencias</span></summary>
+    <div class="mc-accordion-body">
+        <form method="post" action="/ajustes/perfil" class="mc-form-grid">
+            <div class="mc-field"><label>Nombre</label><input name="nombre" value="{{ user.nombre }}" class="mc-input"></div>
+            <div class="mc-field"><label>Idioma</label>
+                <select name="idioma_preferido" class="mc-select">
+                    <option value="es" {% if user.idioma_preferido == 'es' %}selected{% endif %}>Español</option>
+                    <option value="en" {% if user.idioma_preferido == 'en' %}selected{% endif %}>English</option>
+                    <option value="orig" {% if user.idioma_preferido == 'orig' %}selected{% endif %}>Original</option>
+                </select>
+            </div>
+            <div class="mc-field"><label>Escala de nota</label>
+                <select name="escala_nota" class="mc-select">
+                    <option value="stars_5" {% if user.escala_nota == 'stars_5' %}selected{% endif %}>Estrellas (0–5)</option>
+                    <option value="ten_decimal" {% if user.escala_nota == 'ten_decimal' %}selected{% endif %}>Decimal (0–10)</option>
+                    <option value="hundred" {% if user.escala_nota == 'hundred' %}selected{% endif %}>Puntos (0–100)</option>
+                </select>
+            </div>
+            <div class="mc-field"><label>Tema</label>
+                <select name="tema" class="mc-select">
+                    {% for t in themes %}
+                    <option value="{{ t.id }}" {% if user.tema == t.id %}selected{% endif %}>{{ t.label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="mc-field"><label>Telegram Chat ID</label><input name="telegram_chat_id" value="{{ user.telegram_chat_id or '' }}" class="mc-input"></div>
+            <div class="mc-field" style="justify-content:center;gap:8px;">
+                <label><input type="checkbox" name="anti_spoiler_episodios" value="1" {% if user.anti_spoiler_episodios %}checked{% endif %}> Anti-spoiler episodios</label>
+                <label><input type="checkbox" name="compartir_actividad_casa" value="1" {% if user.compartir_actividad_casa %}checked{% endif %}> Compartir actividad en casa</label>
+            </div>
+            <div class="mc-field" style="grid-column:1 / -1;">
+                <button type="submit" class="mc-btn mc-btn-primary" style="width:fit-content;">Guardar perfil</button>
+            </div>
+        </form>
+    </div>
+</details>
+
+<details class="mc-accordion">
+    <summary><span>Asistente de Claves API</span></summary>
+    <div class="mc-accordion-body">
+        <div class="mc-row" style="margin-bottom:14px;">
+            <input id="mc-detect-key-input" class="mc-input" placeholder="Pega una clave o URL para autodetectar el proveedor…" style="max-width:420px;">
+            <button type="button" id="mc-detect-key-btn" class="mc-btn mc-btn-sm">Detectar</button>
+            <span id="mc-detect-key-out" class="mc-muted" style="font-size:0.84rem;"></span>
+        </div>
+        <form method="post" action="/ajustes/claves">
+            {% for p in providers %}
+            {% if p.needs_key %}
+            <div class="mc-panel" style="padding:12px;margin-bottom:10px;">
+                <div class="mc-row mc-between">
+                    <strong>{{ p.name }}</strong>
+                    {% if p.key_url %}<a href="{{ p.key_url }}" target="_blank" rel="noopener" class="mc-btn mc-btn-sm">Obtener clave gratis ↗</a>{% endif %}
+                </div>
+                <div class="mc-form-grid" style="margin-top:8px;">
+                    {% for ek in p.env_keys %}
+                    <div class="mc-field">
+                        <label>{{ ek }}</label>
+                        <input name="{{ ek }}" type="password" class="mc-input" placeholder="Configurar {{ ek }}">
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+            {% endfor %}
+            <button type="submit" class="mc-btn mc-btn-primary">Guardar claves</button>
+        </form>
+    </div>
+</details>
+
+<details class="mc-accordion">
+    <summary><span>Webhooks (Plex / Jellyfin) e iCal</span></summary>
+    <div class="mc-accordion-body">
+        <p>Tu token personal: <code>{{ user.webhook_token or 'sin generar' }}</code></p>
+        <p class="mc-muted" style="font-size:0.85rem;">Plex: <code>POST /webhooks/plex/{{ user.webhook_token }}</code></p>
+        <p class="mc-muted" style="font-size:0.85rem;">Jellyfin: <code>POST /webhooks/jellyfin/{{ user.webhook_token }}</code></p>
+        <p class="mc-muted" style="font-size:0.85rem;">iCal: <code>GET /ical/{{ user.webhook_token }}.ics</code></p>
+        <form method="post" action="/ajustes/regenerar-token">
+            <button type="submit" class="mc-btn mc-btn-sm">Regenerar token</button>
+        </form>
+    </div>
+</details>
+
+<details class="mc-accordion">
+    <summary><span>Carpeta de datos y sincronización Docker</span></summary>
+    <div class="mc-accordion-body">
+        <form method="post" action="/ajustes/bootstrap" class="mc-form-grid">
+            <div class="mc-field"><label>Carpeta datos</label><input name="data_dir" value="{{ bootstrap.data_dir }}" class="mc-input"></div>
+            <div class="mc-field"><label>Carpeta backups</label><input name="backups_dir" value="{{ bootstrap.backups_dir }}" class="mc-input"></div>
+            <div class="mc-field"><label>Modo</label>
+                <select name="mode" class="mc-select">
+                    <option value="local">Local</option>
+                    <option value="remote_docker">Remote Docker</option>
+                    <option value="sync_docker">Sync Docker</option>
+                </select>
+            </div>
+            <div class="mc-field"><label>URL Docker</label><input name="remote_url" class="mc-input" placeholder="http://mi-servidor:8002"></div>
+            <div class="mc-field"><button type="submit" class="mc-btn mc-btn-primary">Guardar conexión</button></div>
+        </form>
+    </div>
+</details>
+
+<details class="mc-accordion">
+    <summary><span>Exportación y zona peligrosa</span></summary>
+    <div class="mc-accordion-body">
+        <div class="mc-row">
+            <a href="/exportar/json" class="mc-btn mc-btn-sm">Exportar JSON v2</a>
+            <a href="/exportar/csv" class="mc-btn mc-btn-sm">Exportar CSV</a>
+            <form method="post" action="/ajustes/eliminar-cuenta">
+                <button type="submit" class="mc-btn mc-btn-danger mc-btn-sm">Eliminar mi cuenta</button>
+            </form>
+        </div>
+    </div>
+</details>
+{% endblock %}

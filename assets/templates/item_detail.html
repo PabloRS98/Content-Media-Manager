@@ -1,0 +1,332 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-detail-hero" data-tipo="{{ item.media_type }}">
+    <div>
+        {% set csrc = item.cover_local | cover_src(item.cover_url) %}
+        {% if csrc %}
+        <img src="{{ csrc }}" alt="{{ item.title }}" class="mc-detail-poster">
+        {% else %}
+        <div class="mc-detail-poster mc-poster-fallback">
+            <span class="mc-eyebrow">{{ item.media_type | tipo_label }}</span>
+            <strong style="margin-top:8px;">{{ item.title }}</strong>
+        </div>
+        {% endif %}
+    </div>
+
+    <div>
+        <span class="mc-eyebrow">{{ item.media_type | tipo_label }}</span>
+        <h1 class="mc-title" style="margin-top:4px;">{{ item.title }}</h1>
+        {% if item.original_title and item.original_title != item.title %}
+        <p class="mc-subtitle" style="font-style:italic;">{{ item.original_title }}</p>
+        {% endif %}
+
+        <!-- Metadatos todos clicables -->
+        <div class="mc-meta-chips">
+            {% if item.creator %}
+            <a href="/persona?nombre={{ item.creator | urlencode }}" class="mc-badge">{{ item.creator }}</a>
+            {% endif %}
+            {% if item.year %}
+            <a href="/catalogo?year_from={{ item.year }}&year_to={{ item.year }}" class="mc-badge">{{ item.year }}</a>
+            {% endif %}
+            {% if item.saga %}
+            <a href="/sagas" class="mc-badge">{{ item.saga }}{% if item.saga_order %} #{{ item.saga_order }}{% endif %}</a>
+            {% endif %}
+            {% for g in item.generos %}
+            <a href="/catalogo?genero={{ g | urlencode }}" class="mc-badge">{{ g }}</a>
+            {% endfor %}
+            {% for t in item.tags %}
+            <a href="/catalogo?tag={{ t | urlencode }}" class="mc-badge">#{{ t }}</a>
+            {% endfor %}
+            {% if item.plataforma %}
+            <a href="/catalogo?plataforma={{ item.plataforma | urlencode }}" class="mc-badge">{{ item.plataforma }}</a>
+            {% endif %}
+            {% if item.public_rating %}
+            <span class="mc-badge" title="Nota pública">★ {{ item.public_rating | round(1) }}</span>
+            {% endif %}
+        </div>
+
+        <div class="mc-actions-row">
+            {% include "partials/item_status_control.html" %}
+            {% include "partials/item_fav_control.html" %}
+            <button type="button" class="mc-btn" data-open-dialog="mc-edit-dialog">Editar</button>
+            <div class="mc-popover">
+                <button type="button" class="mc-btn" data-popover-trigger aria-expanded="false">Acciones ▾</button>
+                <div class="mc-popover-menu" hidden>
+                    <button type="button" class="mc-popover-item" data-open-dialog="mc-cover-dialog">Subir / cambiar portada</button>
+                    <button type="button" class="mc-popover-item" data-open-dialog="mc-list-dialog">Añadir a lista</button>
+                    {% if multi_user %}
+                    <button type="button" class="mc-popover-item" data-open-dialog="mc-rec-dialog">Recomendar en casa</button>
+                    {% endif %}
+                    <form method="post" action="/item/{{ item.id }}/eliminar">
+                        <button type="submit" class="mc-popover-item" style="color:var(--negative);">Eliminar obra</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div style="margin-top:14px;">
+            {% include "partials/item_rating_control.html" %}
+        </div>
+    </div>
+</div>
+
+<!-- Cuerpo en acordeones limpios -->
+<details class="mc-accordion" open>
+    <summary>
+        <span>Sinopsis y Reseña</span>
+        <span class="mc-acc-meta">{% if item.review %}Con reseña{% endif %}</span>
+    </summary>
+    <div class="mc-accordion-body">
+        {% if item.overview %}
+        <div>{{ item.overview | markdown }}</div>
+        {% else %}
+        <p class="mc-muted">Sin sinopsis todavía.</p>
+        {% endif %}
+        {% if item.review %}
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+        <div class="mc-spoiler-wrap">
+            <strong class="mc-eyebrow">Tu reseña</strong>
+            {% if item.has_spoilers %}
+            <div class="mc-spoiler-blur" data-reveal-spoiler>{{ item.review | markdown }}</div>
+            <button type="button" class="mc-btn mc-btn-sm" data-reveal-spoiler>Mostrar spoiler</button>
+            {% else %}
+            <div>{{ item.review | markdown }}</div>
+            {% endif %}
+        </div>
+        {% endif %}
+        {% if item.notes %}
+        <details class="mc-accordion" style="margin-top:12px;">
+            <summary>Notas privadas</summary>
+            <div class="mc-accordion-body">{{ item.notes | markdown }}</div>
+        </details>
+        {% endif %}
+    </div>
+</details>
+
+{% if seasons %}
+<details class="mc-accordion" open>
+    <summary>
+        <span>Temporadas y episodios</span>
+        <span class="mc-acc-meta">{% if item.episode_stats %}{{ item.episode_stats.watched }}/{{ item.episode_stats.total }} vistos{% endif %}</span>
+    </summary>
+    <div class="mc-accordion-body">
+        <div class="mc-row mc-between" style="margin-bottom:10px;">
+            <form method="post" action="/item/{{ item.id }}/especiales">
+                <button type="submit" class="mc-btn mc-btn-sm">{% if item.include_specials %}Ocultar especiales (S00){% else %}Incluir especiales (S00){% endif %}</button>
+            </form>
+        </div>
+        {% for season in seasons %}
+        <details class="mc-accordion" {% if season.number == active_season %}open{% endif %}>
+            <summary>
+                <span>{{ season.label }}</span>
+                <span class="mc-acc-meta">{{ season.watched }}/{{ season.total }}</span>
+            </summary>
+            <div class="mc-accordion-body">
+                <div class="mc-row mc-between" style="margin-bottom:8px;">
+                    <form method="post" action="/item/{{ item.id }}/temporada/{{ season.number }}/marcar">
+                        <button type="submit" class="mc-btn mc-btn-sm">Marcar temporada vista</button>
+                    </form>
+                </div>
+                {% for ep in season.episodes %}
+                {% include "partials/episode_row.html" %}
+                {% endfor %}
+            </div>
+        </details>
+        {% endfor %}
+    </div>
+</details>
+{% endif %}
+
+<details class="mc-accordion">
+    <summary>
+        <span>Historial de pasadas / Re-consumos</span>
+        <span class="mc-acc-meta">{{ consumos | length }} sesiones</span>
+    </summary>
+    <div class="mc-accordion-body">
+        {% for c in consumos %}
+        <div class="mc-row mc-between" style="padding:6px 0;border-bottom:1px solid var(--border);">
+            <div>
+                <strong>Pasada #{{ c.pass_number }}</strong>
+                {% if c.completed_at %}<span class="mc-muted"> · {{ c.completed_at }}</span>{% endif %}
+                {% if c.format %}<span class="mc-badge">{{ c.format }}</span>{% endif %}
+                {% if c.rating_100 %}<span class="mc-badge">{{ c.rating_100 | format_rating(escala_nota) }}</span>{% endif %}
+                {% if c.review %}<div class="mc-muted" style="font-size:0.84rem;">{{ c.review }}</div>{% endif %}
+            </div>
+            <form method="post" action="/item/{{ item.id }}/consumos/{{ c.id }}/eliminar">
+                <button type="submit" class="mc-btn mc-btn-sm mc-btn-ghost">Borrar</button>
+            </form>
+        </div>
+        {% endfor %}
+        <form method="post" action="/item/{{ item.id }}/consumos" class="mc-form-grid" style="margin-top:12px;">
+            <input name="completed_at" type="date" class="mc-input" value="{{ today }}">
+            <input name="format" class="mc-input" placeholder="Formato / dónde">
+            <input name="rating" type="number" step="0.5" class="mc-input" placeholder="Nota">
+            <input name="review" class="mc-input" placeholder="Comentario breve">
+            <button type="submit" class="mc-btn mc-btn-sm mc-btn-primary">Registrar pasada</button>
+        </form>
+    </div>
+</details>
+
+{% if item.media_type == 'videojuego' or item.media_type == 'libro' or item.media_type == 'manga' or house_copies %}
+<details class="mc-accordion">
+    <summary><span>Detalles del medio</span></summary>
+    <div class="mc-accordion-body">
+        {% if item.media_type == 'videojuego' %}
+        <p>Mis horas jugadas: <strong>{{ item.playtime_hours or 0 }} h</strong> · Tienda: <strong>{{ item.storefront or '—' }}</strong> · Plataforma: <strong>{{ item.plataforma or '—' }}</strong></p>
+        {% if item.hltb_main or item.hltb_extra or item.hltb_100 %}
+        <div style="max-width:420px;">
+            <div style="margin-bottom:8px;">Main: {{ item.hltb_main or 0 }} h <div class="mc-bar-track"><div class="mc-bar-fill" style="width:45%;"></div></div></div>
+            <div style="margin-bottom:8px;">Extra: {{ item.hltb_extra or 0 }} h <div class="mc-bar-track"><div class="mc-bar-fill" style="width:70%;"></div></div></div>
+            <div>100%: {{ item.hltb_100 or 0 }} h <div class="mc-bar-track"><div class="mc-bar-fill" style="width:100%;"></div></div></div>
+        </div>
+        {% endif %}
+        {% if item.achievements_total %}
+        <p style="margin-top:10px;">Logros: <strong>{{ item.achievements_unlocked or 0 }}/{{ item.achievements_total }}</strong></p>
+        {% endif %}
+        {% endif %}
+
+        {% if item.media_type == 'libro' or item.media_type == 'manga' %}
+        <p>Formato: <strong>{{ item.book_format or '—' }}</strong> · Páginas: <strong>{{ item.page_count or '—' }}</strong> · Tomos: <strong>{{ item.volumes_current or 0 }}/{{ item.volumes_total or '—' }}</strong> · ISBN: <strong>{{ item.isbn or '—' }}</strong></p>
+        <h4 class="mc-eyebrow" style="margin-top:12px;">Citas guardadas ({{ quotes | length }})</h4>
+        {% for q in quotes %}
+        <blockquote style="margin:8px 0;padding:8px 12px;border-left:3px solid var(--accent);background:var(--bg-soft);">
+            «{{ q.quote_text }}»
+            <footer class="mc-muted" style="font-size:0.8rem;">{% if q.page %}pág. {{ q.page }}{% endif %} {{ q.note }}</footer>
+        </blockquote>
+        {% endfor %}
+        <form method="post" action="/item/{{ item.id }}/citas" class="mc-form-grid" style="margin-top:10px;">
+            <input name="quote_text" class="mc-input" placeholder="Texto de la cita" required>
+            <input name="page" type="number" class="mc-input" placeholder="Página">
+            <input name="note" class="mc-input" placeholder="Nota">
+            <button type="submit" class="mc-btn mc-btn-sm">Guardar cita</button>
+        </form>
+        {% endif %}
+
+        {% if house_copies %}
+        <h4 class="mc-eyebrow" style="margin-top:14px;">En otras cuentas de casa</h4>
+        {% for hc in house_copies %}
+        <p>{{ hc.usuario }}: <strong>{{ hc.status | estado_label(item.media_type) }}</strong> {% if hc.rating_100 %}· {{ hc.rating_100 | format_rating(escala_nota) }}{% endif %}</p>
+        {% endfor %}
+        {% endif %}
+    </div>
+</details>
+{% endif %}
+
+<!-- Diálogo Editar -->
+<dialog id="mc-edit-dialog" class="mc-dialog" aria-label="Editar obra">
+    <div class="mc-dialog-head">
+        <strong>Editar «{{ item.title }}»</strong>
+        <button type="button" class="mc-btn mc-btn-sm mc-btn-ghost" data-close-dialog>Cerrar</button>
+    </div>
+    <div class="mc-dialog-body">
+        <form method="post" action="/item/{{ item.id }}/editar">
+            <div class="mc-form-grid">
+                <div class="mc-field" style="grid-column:span 2;"><label>Título</label><input name="title" value="{{ item.title }}" class="mc-input" required></div>
+                <div class="mc-field"><label>Tipo</label>
+                    <select name="media_type" class="mc-select">
+                        {% for mt in media_types %}
+                        <option value="{{ mt.id }}" {% if item.media_type == mt.id %}selected{% endif %}>{{ mt.singular }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mc-field"><label>Estado</label>
+                    <select name="status" class="mc-select">
+                        {% for st in all_statuses %}
+                        <option value="{{ st.id }}" {% if item.status == st.id %}selected{% endif %}>{{ st.label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mc-field"><label>Inicio</label><input name="started_at" type="date" value="{{ item.started_at or '' }}" class="mc-input"></div>
+                <div class="mc-field"><label>Completado</label><input name="completed_at" type="date" value="{{ item.completed_at or '' }}" class="mc-input"></div>
+                <div class="mc-field"><label>Estreno</label><input name="release_date" type="date" value="{{ item.release_date or '' }}" class="mc-input"></div>
+                <div class="mc-field"><label>Año</label><input name="year" type="number" value="{{ item.year or '' }}" class="mc-input"></div>
+            </div>
+            <details class="mc-accordion" style="margin-top:12px;">
+                <summary>▸ Clasificación, Saga y Sinopsis</summary>
+                <div class="mc-accordion-body">
+                    <div class="mc-form-grid">
+                        <div class="mc-field"><label>Creador</label><input name="creator" value="{{ item.creator or '' }}" class="mc-input"></div>
+                        <div class="mc-field"><label>Título original</label><input name="original_title" value="{{ item.original_title or '' }}" class="mc-input"></div>
+                        <div class="mc-field"><label>Géneros</label><input name="generos" value="{{ item.generos | join(', ') }}" class="mc-input"></div>
+                        <div class="mc-field"><label>Etiquetas</label><input name="tags" value="{{ item.tags | join(', ') }}" class="mc-input"></div>
+                        <div class="mc-field"><label>Saga</label><input name="saga" value="{{ item.saga or '' }}" class="mc-input"></div>
+                        <div class="mc-field"><label>N.º saga</label><input name="saga_order" type="number" value="{{ item.saga_order or '' }}" class="mc-input"></div>
+                    </div>
+                    <div class="mc-field" style="margin-top:8px;"><label>Sinopsis</label><textarea name="overview" class="mc-textarea">{{ item.overview }}</textarea></div>
+                    <div class="mc-field" style="margin-top:8px;"><label>Reseña (Markdown)</label><textarea name="review" class="mc-textarea">{{ item.review }}</textarea></div>
+                    <div class="mc-field" style="margin-top:8px;"><label>Notas privadas</label><textarea name="notes" class="mc-textarea">{{ item.notes }}</textarea></div>
+                    <label class="mc-row" style="margin-top:8px;font-size:0.85rem;"><input type="checkbox" name="has_spoilers" value="1" {% if item.has_spoilers %}checked{% endif %}> Contiene spoilers</label>
+                </div>
+            </details>
+            <details class="mc-accordion">
+                <summary>▸ Formato, Horas, HLTB y Portada</summary>
+                <div class="mc-accordion-body">
+                    <div class="mc-form-grid">
+                        <div class="mc-field"><label>Plataforma</label><input name="plataforma" value="{{ item.plataforma or '' }}" class="mc-input"></div>
+                        <div class="mc-field"><label>Tienda</label><input name="storefront" value="{{ item.storefront or '' }}" class="mc-input"></div>
+                        <div class="mc-field"><label>Horas jugadas</label><input name="playtime_hours" type="number" step="0.1" value="{{ item.playtime_hours or '' }}" class="mc-input"></div>
+                        <div class="mc-field"><label>HLTB Main</label><input name="hltb_main" type="number" step="0.5" value="{{ item.hltb_main or '' }}" class="mc-input"></div>
+                        <div class="mc-field"><label>HLTB Extra</label><input name="hltb_extra" type="number" step="0.5" value="{{ item.hltb_extra or '' }}" class="mc-input"></div>
+                        <div class="mc-field"><label>HLTB 100%</label><input name="hltb_100" type="number" step="0.5" value="{{ item.hltb_100 or '' }}" class="mc-input"></div>
+                        <div class="mc-field"><label>Proceso .exe</label><input name="exe_process_name" value="{{ item.exe_process_name or '' }}" class="mc-input"></div>
+                        <div class="mc-field"><label>URL Portada</label><input name="cover_url" value="{{ item.cover_url or '' }}" class="mc-input"></div>
+                    </div>
+                </div>
+            </details>
+            <div class="mc-row" style="margin-top:12px;">
+                <button type="submit" class="mc-btn mc-btn-primary">Guardar cambios</button>
+            </div>
+        </form>
+    </div>
+</dialog>
+
+<!-- Diálogo Portada -->
+<dialog id="mc-cover-dialog" class="mc-dialog" aria-label="Subir portada">
+    <div class="mc-dialog-head"><strong>Cambiar portada</strong><button type="button" class="mc-btn mc-btn-sm mc-btn-ghost" data-close-dialog>Cerrar</button></div>
+    <div class="mc-dialog-body">
+        <form method="post" action="/item/{{ item.id }}/portada" enctype="multipart/form-data">
+            <input type="file" name="portada" accept="image/*" class="mc-input" required>
+            <button type="submit" class="mc-btn mc-btn-primary" style="margin-top:10px;">Subir imagen</button>
+        </form>
+    </div>
+</dialog>
+
+<!-- Diálogo Añadir a lista -->
+<dialog id="mc-list-dialog" class="mc-dialog" aria-label="Añadir a lista">
+    <div class="mc-dialog-head"><strong>Añadir a lista</strong><button type="button" class="mc-btn mc-btn-sm mc-btn-ghost" data-close-dialog>Cerrar</button></div>
+    <div class="mc-dialog-body">
+        {% for l in all_listas %}
+        <form method="post" action="/listas/{{ l.id }}/agregar" class="mc-row mc-between" style="padding:6px 0;">
+            <input type="hidden" name="media_item_id" value="{{ item.id }}">
+            <span>{{ l.name }}</span>
+            <button type="submit" class="mc-btn mc-btn-sm">Añadir</button>
+        </form>
+        {% else %}
+        <p class="mc-muted">Aún no tienes listas. <a href="/listas">Crear una →</a></p>
+        {% endfor %}
+    </div>
+</dialog>
+
+{% if multi_user %}
+<dialog id="mc-rec-dialog" class="mc-dialog" aria-label="Recomendar en casa">
+    <div class="mc-dialog-head"><strong>Recomendar a alguien de casa</strong><button type="button" class="mc-btn mc-btn-sm mc-btn-ghost" data-close-dialog>Cerrar</button></div>
+    <div class="mc-dialog-body">
+        <form method="post" action="/item/{{ item.id }}/recomendar">
+            <div class="mc-field" style="margin-bottom:8px;">
+                <label>Para</label>
+                <select name="to_usuario_id" class="mc-select">
+                    {% for u in all_users %}
+                    {% if user and u.id != user.id %}<option value="{{ u.id }}">{{ u.nombre }}</option>{% endif %}
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="mc-field" style="margin-bottom:10px;">
+                <label>Mensaje</label>
+                <input name="message" class="mc-input" placeholder="Te va a encantar…">
+            </div>
+            <button type="submit" class="mc-btn mc-btn-primary">Enviar recomendación</button>
+        </form>
+    </div>
+</dialog>
+{% endif %}
+{% endblock %}

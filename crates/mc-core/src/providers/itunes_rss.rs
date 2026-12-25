@@ -97,9 +97,9 @@ pub fn parse_feed_xml(xml: &str) -> Result<ParsedFeed> {
                         let v = attr.unescape_value().unwrap_or_default().to_string();
                         if k == "url" || k == "href" {
                             href = Some(v);
-                        } else if k == "type" && v.to_lowercase().contains("audio") {
-                            is_audio = true;
-                        } else if k == "rel" && v.eq_ignore_ascii_case("enclosure") {
+                        } else if (k == "type" && v.to_lowercase().contains("audio"))
+                            || (k == "rel" && v.eq_ignore_ascii_case("enclosure"))
+                        {
                             is_audio = true;
                         }
                     }
@@ -125,9 +125,9 @@ pub fn parse_feed_xml(xml: &str) -> Result<ParsedFeed> {
                         let v = attr.unescape_value().unwrap_or_default().to_string();
                         if k == "url" || k == "href" {
                             href = Some(v);
-                        } else if k == "type" && v.to_lowercase().contains("audio") {
-                            is_audio = true;
-                        } else if k == "rel" && v.eq_ignore_ascii_case("enclosure") {
+                        } else if (k == "type" && v.to_lowercase().contains("audio"))
+                            || (k == "rel" && v.eq_ignore_ascii_case("enclosure"))
+                        {
                             is_audio = true;
                         }
                     }
@@ -150,10 +150,10 @@ pub fn parse_feed_xml(xml: &str) -> Result<ParsedFeed> {
                 if in_item {
                     match current_tag.as_str() {
                         "title" => cur_title.push_str(&txt),
-                        "description" | "itunes:summary" | "summary" | "content" | "content:encoded" => {
-                            if cur_desc.is_empty() || txt.len() > cur_desc.len() {
-                                cur_desc = txt;
-                            }
+                        "description" | "itunes:summary" | "summary" | "content" | "content:encoded"
+                            if cur_desc.is_empty() || txt.len() > cur_desc.len() =>
+                        {
+                            cur_desc = txt;
                         }
                         "pubdate" | "published" | "updated" => {
                             if cur_pub.is_none() {
@@ -192,10 +192,10 @@ pub fn parse_feed_xml(xml: &str) -> Result<ParsedFeed> {
                 if in_item {
                     match current_tag.as_str() {
                         "title" => cur_title.push_str(&txt),
-                        "description" | "itunes:summary" | "summary" | "content" | "content:encoded" => {
-                            if cur_desc.is_empty() || txt.len() > cur_desc.len() {
-                                cur_desc = txt;
-                            }
+                        "description" | "itunes:summary" | "summary" | "content" | "content:encoded"
+                            if cur_desc.is_empty() || txt.len() > cur_desc.len() =>
+                        {
+                            cur_desc = txt;
                         }
                         _ => {}
                     }

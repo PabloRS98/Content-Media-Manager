@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-page-head">
+    <div>
+        <h1 class="mc-title">Estadísticas</h1>
+        <p class="mc-subtitle">Vista global e histórica de tu biblioteca</p>
+    </div>
+    <div class="mc-row">
+        <form method="get" action="/estadisticas" class="mc-row" style="gap:6px;">
+            <select name="year" class="mc-select" style="width:auto;">
+                {% for y in years %}
+                <option value="{{ y }}" {% if y == selected_year %}selected{% endif %}>{{ y }}</option>
+                {% endfor %}
+            </select>
+            <select name="tipo" class="mc-select" style="width:auto;">
+                <option value="">Todos los medios</option>
+                {% for mt in media_types %}
+                <option value="{{ mt.id }}" {% if selected_tipo == mt.id %}selected{% endif %}>{{ mt.label }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="mc-btn mc-btn-sm">Filtrar</button>
+        </form>
+        <a href="/estadisticas/wrapped?year={{ selected_year }}" class="mc-btn mc-btn-primary mc-btn-sm">Resumen {{ selected_year }}</a>
+    </div>
+</div>
+
+<div class="mc-kpi-row">
+    <div class="mc-kpi"><span class="mc-kpi-val">{{ total_items }}</span><span class="mc-kpi-lbl">Total obras</span></div>
+    <div class="mc-kpi"><span class="mc-kpi-val">{{ total_hours }} h</span><span class="mc-kpi-lbl">Horas reales</span></div>
+    <div class="mc-kpi"><span class="mc-kpi-val">{{ abandon_pct }}%</span><span class="mc-kpi-lbl">Abandono</span></div>
+    <div class="mc-kpi"><span class="mc-kpi-val">{% if stats %}{{ stats.total_reconsumos }}{% else %}0{% endif %}</span><span class="mc-kpi-lbl">Re-consumos</span></div>
+    <div class="mc-kpi"><span class="mc-kpi-val">{% if stats %}{{ stats.streak_days }} d{% else %}0 d{% endif %}</span><span class="mc-kpi-lbl">Racha actual</span></div>
+</div>
+
+<div class="mc-form-grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));">
+    <div class="mc-panel">
+        <h3 class="mc-eyebrow" style="margin-top:0;">Por tipo de medio</h3>
+        <canvas id="mc-chart-type"></canvas>
+    </div>
+    <div class="mc-panel">
+        <h3 class="mc-eyebrow" style="margin-top:0;">Por estado</h3>
+        <canvas id="mc-chart-status"></canvas>
+    </div>
+</div>
+
+<script type="application/json" id="mc-stats-data">{{ chart_data_json | safe }}</script>
+{% endblock %}
+{% block scripts %}
+<script src="{{ static_url('js/chart.umd.js') }}" defer></script>
+<script src="{{ static_url('js/stats.js') }}" defer></script>
+{% endblock %}

@@ -1,0 +1,12 @@
+<div>
+    {% if heading %}<h4 style="margin:0 0 10px;">{{ heading }}</h4>{% endif %}
+    {% if items %}
+    <div class="mc-grid size-s">
+        {% for item in items %}
+        {% include "partials/item_card.html" %}
+        {% endfor %}
+    </div>
+    {% else %}
+    <p class="mc-muted">No hay sugerencias con ese filtro ahora mismo.</p>
+    {% endif %}
+</div>

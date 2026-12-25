@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="es" data-theme="{{ active_theme }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% if page_title %}{{ page_title }} · {% endif %}Media Catalog</title>
+    <link rel="icon" href="{{ static_url('favicon.svg') }}" type="image/svg+xml">
+    <link rel="manifest" href="{{ static_url('manifest.webmanifest') }}">
+    <link rel="apple-touch-icon" href="{{ static_url('apple-touch-icon.png') }}">
+    <script src="{{ static_url('js/tema.js') }}"></script>
+    <link rel="stylesheet" href="{{ static_url('css/style.css') }}">
+</head>
+<body>
+<div class="mc-shell">
+    <aside class="mc-sidebar" aria-label="Navegación principal">
+        <a href="/" class="mc-brand">
+            <span class="mc-brand-dot" aria-hidden="true"></span>
+            <span>Media Catalog</span>
+        </a>
+
+        <button type="button" class="mc-btn" data-open-dialog="mc-palette-dialog" aria-label="Buscar o añadir obra">
+            <span>Buscar / Añadir</span>
+            <span class="mc-muted">Ctrl+K</span>
+        </button>
+
+        <nav aria-label="Menú lateral">
+            <details class="mc-nav-group" data-nav-group="bib" open>
+                <summary>Biblioteca</summary>
+                <div class="mc-nav-links">
+                    <a href="/" class="mc-nav-link {% if active_nav == 'inicio' %}active{% endif %}">Inicio</a>
+                    <a href="/catalogo" class="mc-nav-link {% if active_nav == 'catalogo' and not tipo %}active{% endif %}">Todo el catálogo</a>
+                    {% for mt in media_types %}
+                    <a href="/catalogo?tipo={{ mt.id }}" class="mc-nav-link" data-tipo="{{ mt.id }}">
+                        <span class="mc-tipo-dot" aria-hidden="true"></span>
+                        <span>{{ mt.label }}</span>
+                    </a>
+                    {% endfor %}
+                </div>
+            </details>
+
+            <details class="mc-nav-group" data-nav-group="org" open>
+                <summary>Organizar</summary>
+                <div class="mc-nav-links">
+                    <a href="/listas" class="mc-nav-link {% if active_nav == 'listas' %}active{% endif %}">Listas</a>
+                    <a href="/sagas" class="mc-nav-link {% if active_nav == 'sagas' %}active{% endif %}">Sagas</a>
+                    <a href="/actividad" class="mc-nav-link {% if active_nav == 'actividad' %}active{% endif %}">Diario</a>
+                    <a href="/calendario" class="mc-nav-link {% if active_nav == 'calendario' %}active{% endif %}">Calendario</a>
+                    <a href="/estadisticas" class="mc-nav-link {% if active_nav == 'estadisticas' %}active{% endif %}">Estadísticas</a>
+                </div>
+            </details>
+
+            <details class="mc-nav-group" data-nav-group="tools">
+                <summary>Herramientas</summary>
+                <div class="mc-nav-links">
+                    <a href="/importar" class="mc-nav-link {% if active_nav == 'importar' %}active{% endif %}">Importar / Exportar</a>
+                    <a href="/generos" class="mc-nav-link {% if active_nav == 'generos' %}active{% endif %}">Géneros</a>
+                    <a href="/herramientas/duplicados" class="mc-nav-link {% if active_nav == 'duplicados' %}active{% endif %}">Duplicados</a>
+                    <a href="/ajustes" class="mc-nav-link {% if active_nav == 'ajustes' %}active{% endif %}">Ajustes</a>
+                    <a href="/estado" class="mc-nav-link {% if active_nav == 'estado' %}active{% endif %}">Estado</a>
+                </div>
+            </details>
+        </nav>
+
+        <div class="mc-sidebar-foot">
+            <div class="mc-row mc-between">
+                <div class="mc-popover">
+                    <button type="button" class="mc-btn mc-btn-sm" data-popover-trigger aria-expanded="false">Tema ▾</button>
+                    <div class="mc-popover-menu left" hidden>
+                        {% for t in themes %}
+                        <button type="button" class="mc-popover-item" data-set-theme="{{ t.id }}">{{ t.label }}</button>
+                        {% endfor %}
+                    </div>
+                </div>
+                <button type="button" class="mc-btn mc-btn-sm mc-btn-ghost" data-open-dialog="mc-shortcuts-dialog" title="Atajos (?)">?</button>
+            </div>
+            {% if user %}
+            <div class="mc-row mc-between">
+                <a href="/cuentas" class="mc-muted" style="font-size:0.82rem;text-decoration:none;">{{ user.nombre }}</a>
+                <a href="/ajustes" class="mc-muted" style="font-size:0.82rem;text-decoration:none;">Perfil</a>
+            </div>
+            {% endif %}
+        </div>
+    </aside>
+
+    <main class="mc-main">
+        {% block content %}{% endblock %}
+    </main>
+</div>
+
+<!-- Barra inferior móvil: solo 5 botones -->
+<nav class="mc-mobile-nav" aria-label="Navegación móvil">
+    <a href="/" class="mc-mobile-btn {% if active_nav == 'inicio' %}active{% endif %}">
+        <span>Inicio</span>
+    </a>
+    <a href="/catalogo" class="mc-mobile-btn {% if active_nav == 'catalogo' %}active{% endif %}">
+        <span>Catálogo</span>
+    </a>
+    <button type="button" class="mc-mobile-btn" data-open-dialog="mc-palette-dialog" aria-label="Buscar o añadir">
+        <span class="mc-mobile-plus" aria-hidden="true">+</span>
+    </button>
+    <a href="/actividad" class="mc-mobile-btn {% if active_nav == 'actividad' %}active{% endif %}">
+        <span>Diario</span>
+    </a>
+    <button type="button" class="mc-mobile-btn" data-open-dialog="mc-more-dialog" aria-label="Más opciones">
+        <span>Más ▾</span>
+    </button>
+</nav>
+
+<!-- Paleta global unificada (/ o Ctrl+K) -->
+<dialog id="mc-palette-dialog" class="mc-dialog" aria-label="Paleta de búsqueda">
+    <div class="mc-dialog-head">
+        <strong>Buscar o añadir obra</strong>
+        <button type="button" class="mc-btn mc-btn-sm mc-btn-ghost" data-close-dialog>Cerrar</button>
+    </div>
+    <div class="mc-dialog-body">
+        <form hx-get="/paleta" hx-target="#mc-palette-results" hx-trigger="input changed delay:200ms, submit">
+            <input type="search" name="q" class="mc-input" placeholder="Título, autor, ISBN, URL IMDb/TMDB/Steam/AniList/RSS…" data-autofocus autocomplete="off">
+            <div class="mc-row" style="margin-top:8px;">
+                <select name="tipo" class="mc-select" style="max-width:170px;">
+                    <option value="">Todos los medios</option>
+                    {% for mt in media_types %}
+                    <option value="{{ mt.id }}">{{ mt.label }}</option>
+                    {% endfor %}
+                </select>
+                <select name="lang" class="mc-select" style="max-width:110px;">
+                    <option value="es">ES</option>
+                    <option value="en">EN</option>
+                    <option value="orig">Original</option>
+                </select>
+                <a href="/manual" class="mc-btn mc-btn-sm" style="margin-left:auto;">Crear a mano</a>
+            </div>
+        </form>
+        <div id="mc-palette-results" style="margin-top:14px;">
+            <p class="mc-muted" style="font-size:0.86rem;">Escribe para buscar en tu catálogo o pega un ISBN/URL para detección inteligente.</p>
+        </div>
+    </div>
+</dialog>
+
+<!-- Hoja móvil "Más" -->
+<dialog id="mc-more-dialog" class="mc-dialog" aria-label="Más secciones">
+    <div class="mc-dialog-head">
+        <strong>Más secciones</strong>
+        <button type="button" class="mc-btn mc-btn-sm mc-btn-ghost" data-close-dialog>Cerrar</button>
+    </div>
+    <div class="mc-dialog-body">
+        <div class="mc-nav-links">
+            <a href="/listas" class="mc-nav-link">Listas</a>
+            <a href="/sagas" class="mc-nav-link">Sagas</a>
+            <a href="/calendario" class="mc-nav-link">Calendario</a>
+            <a href="/estadisticas" class="mc-nav-link">Estadísticas</a>
+            <a href="/importar" class="mc-nav-link">Importar / Exportar</a>
+            <a href="/generos" class="mc-nav-link">Géneros</a>
+            <a href="/herramientas/duplicados" class="mc-nav-link">Duplicados</a>
+            <a href="/ajustes" class="mc-nav-link">Ajustes</a>
+            <a href="/estado" class="mc-nav-link">Estado</a>
+            <a href="/cuentas" class="mc-nav-link">Cuentas</a>
+        </div>
+    </div>
+</dialog>
+
+<!-- Atajos de teclado -->
+<dialog id="mc-shortcuts-dialog" class="mc-dialog" aria-label="Atajos de teclado">
+    <div class="mc-dialog-head">
+        <strong>Atajos de teclado</strong>
+        <button type="button" class="mc-btn mc-btn-sm mc-btn-ghost" data-close-dialog>Cerrar</button>
+    </div>
+    <div class="mc-dialog-body">
+        <p><kbd>Ctrl+K</kbd> o <kbd>/</kbd> — Abrir paleta de búsqueda y alta</p>
+        <p><kbd>?</kbd> — Mostrar esta ayuda</p>
+        <p><kbd>Esc</kbd> — Cerrar menú o diálogo activo</p>
+    </div>
+</dialog>
+
+<div id="mc-toasts" aria-live="polite" aria-atomic="true"></div>
+
+<script src="{{ static_url('js/htmx.min.js') }}" defer></script>
+<script src="{{ static_url('js/app.js') }}" defer></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

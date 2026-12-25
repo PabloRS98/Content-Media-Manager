@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-page-head">
+    <div>
+        <h1 class="mc-title">Duplicados</h1>
+        <p class="mc-subtitle">{{ pairs | length }} posibles duplicados detectados</p>
+    </div>
+</div>
+{% for p in pairs %}
+<div class="mc-panel">
+    <div class="mc-row mc-between">
+        <div>
+            <strong>{{ p.item_a_title }}</strong> (#{{ p.item_a_id }}) ↔ <strong>{{ p.item_b_title }}</strong> (#{{ p.item_b_id }})
+            <div class="mc-muted" style="font-size:0.84rem;">{{ p.media_type | tipo_label }} · {{ p.reason }}</div>
+        </div>
+        <div class="mc-row">
+            <form method="post" action="/herramientas/duplicados/fusionar">
+                <input type="hidden" name="keep_id" value="{{ p.item_a_id }}">
+                <input type="hidden" name="merge_id" value="{{ p.item_b_id }}">
+                <button type="submit" class="mc-btn mc-btn-primary mc-btn-sm">Conservar #{{ p.item_a_id }}</button>
+            </form>
+            <form method="post" action="/herramientas/duplicados/fusionar">
+                <input type="hidden" name="keep_id" value="{{ p.item_b_id }}">
+                <input type="hidden" name="merge_id" value="{{ p.item_a_id }}">
+                <button type="submit" class="mc-btn mc-btn-sm">Conservar #{{ p.item_b_id }}</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% else %}
+<div class="mc-panel"><p class="mc-muted" style="margin:0;">¡Tu catálogo está limpio! No se detectaron duplicados.</p></div>
+{% endfor %}
+{% endblock %}

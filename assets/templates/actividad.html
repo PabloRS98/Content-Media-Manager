@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-page-head">
+    <div>
+        <h1 class="mc-title">Diario de actividad</h1>
+        <p class="mc-subtitle">{% if stats %}{{ stats.total_completed }} completadas en {{ current_year }} · Racha {{ stats.streak_days }} días{% endif %}</p>
+    </div>
+</div>
+
+{% if stats %}
+<div class="mc-panel">
+    <strong class="mc-eyebrow">Mapa anual de calor (365 días)</strong>
+    <div class="mc-heatmap" role="img" aria-label="Mapa de calor de actividad anual">
+        {% for day in stats.heatmap_365 %}
+        {% set lvl = 0 %}
+        {% if day.count >= 4 %}{% set lvl = 3 %}{% elif day.count >= 2 %}{% set lvl = 2 %}{% elif day.count >= 1 %}{% set lvl = 1 %}{% endif %}
+        <div class="mc-hm-cell" data-level="{{ lvl }}" title="{{ day.date }}: {{ day.count }}"></div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<details class="mc-accordion">
+    <summary><span>Reto anual {{ current_year }}</span></summary>
+    <div class="mc-accordion-body">
+        {% for g in goals %}
+        <p>{{ g.media_type | tipo_plural }}: objetivo <strong>{{ g.target_count }}</strong></p>
+        {% endfor %}
+        <form method="post" action="/actividad/reto" class="mc-row" style="margin-top:10px;">
+            <input type="hidden" name="year" value="{{ current_year }}">
+            <select name="media_type" class="mc-select" style="width:auto;">
+                {% for mt in media_types %}
+                <option value="{{ mt.id }}">{{ mt.label }}</option>
+                {% endfor %}
+            </select>
+            <input type="number" name="target_count" min="1" class="mc-input" placeholder="Objetivo" style="width:120px;" required>
+            <button type="submit" class="mc-btn mc-btn-primary mc-btn-sm">Guardar reto</button>
+        </form>
+    </div>
+</details>
+
+<div class="mc-list">
+    {% for e in entries %}
+    <a href="/item/{{ e.id }}" class="mc-list-row" style="text-decoration:none;color:inherit;" data-tipo="{{ e.media_type }}">
+        {% set csrc = e.cover_local | cover_src(e.cover_url) %}
+        {% if csrc %}<img src="{{ csrc }}" alt="" class="mc-list-thumb" loading="lazy">{% else %}<div class="mc-list-thumb"></div>{% endif %}
+        <div>
+            <strong>{{ e.title }}</strong>
+            <div class="mc-muted" style="font-size:0.8rem;">{{ e.completed_at }} · {{ e.media_type | tipo_label }}</div>
+            {% if e.review %}<div class="mc-muted" style="font-size:0.82rem;">{{ e.review | truncate_chars(120) }}</div>{% endif %}
+        </div>
+        <span class="mc-badge">{{ e.rating_100 | format_rating(escala_nota) }}</span>
+    </a>
+    {% else %}
+    <p class="mc-muted">Aún no hay entradas completadas con fecha.</p>
+    {% endfor %}
+</div>
+{% endblock %}

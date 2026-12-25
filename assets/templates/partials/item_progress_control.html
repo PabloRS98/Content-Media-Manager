@@ -1,0 +1,19 @@
+<div id="item-progress-{{ item.id }}" class="mc-row" style="gap:6px;">
+    {% if item.episode_stats %}
+    <span class="mc-muted" style="font-size:0.82rem;">{{ item.episode_stats.watched }}/{{ item.episode_stats.total }} ep.</span>
+    {% if item.episode_stats.next_episode_id %}
+    <button type="button" class="mc-btn mc-btn-sm mc-btn-primary"
+            hx-post="/item/{{ item.id }}/progreso"
+            hx-vals='{"delta":"1"}'
+            hx-target="#item-progress-{{ item.id }}"
+            hx-swap="outerHTML">✓ +1 {{ item.episode_stats.next_episode_label }}</button>
+    {% endif %}
+    {% else %}
+    <span class="mc-muted" style="font-size:0.82rem;">{{ item.progress_current or 0 }}{% if item.progress_total %} / {{ item.progress_total }}{% endif %}</span>
+    <button type="button" class="mc-btn mc-btn-sm"
+            hx-post="/item/{{ item.id }}/progreso"
+            hx-vals='{"delta":"1"}'
+            hx-target="#item-progress-{{ item.id }}"
+            hx-swap="outerHTML">+1</button>
+    {% endif %}
+</div>

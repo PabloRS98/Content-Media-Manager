@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-page-head">
+    <div>
+        <span class="mc-eyebrow">Lista{% if lista.is_ranked %} · Ranking{% endif %}{% if lista.is_shared_house %} · Casa{% endif %}</span>
+        <h1 class="mc-title">{{ lista.name }}</h1>
+        {% if lista.description %}<p class="mc-subtitle">{{ lista.description }}</p>{% endif %}
+    </div>
+    <div class="mc-row">
+        <a href="/listas/{{ lista.id }}/exportar.md" class="mc-btn mc-btn-sm">Exportar MD</a>
+        <a href="/listas/{{ lista.id }}/exportar.csv" class="mc-btn mc-btn-sm">Exportar CSV</a>
+        <form method="post" action="/listas/{{ lista.id }}/eliminar">
+            <button type="submit" class="mc-btn mc-btn-sm mc-btn-danger">Eliminar</button>
+        </form>
+    </div>
+</div>
+
+<form method="get" action="/listas/{{ lista.id }}" class="mc-filter-bar">
+    <input type="search" name="q" value="{{ q }}" class="mc-input" placeholder="Filtrar dentro de esta lista…" style="max-width:280px;">
+    <button type="submit" class="mc-btn mc-btn-sm">Filtrar</button>
+</form>
+
+<div class="mc-list">
+    {% for entry in entries %}
+    {% set it = entry.item %}
+    <div class="mc-list-row" style="grid-template-columns: auto 44px minmax(0,1fr) auto;">
+        <span class="mc-badge">{% if lista.is_ranked %}#{{ entry.position }}{% else %}·{% endif %}</span>
+        {% set csrc = it.cover_local | cover_src(it.cover_url) %}
+        {% if csrc %}
+        <img src="{{ csrc }}" alt="" class="mc-list-thumb" loading="lazy">
+        {% else %}
+        <div class="mc-list-thumb"></div>
+        {% endif %}
+        <div>
+            <a href="/item/{{ it.id }}" style="color:inherit;text-decoration:none;font-weight:700;font-family:var(--font-display);">{{ it.title }}</a>
+            <div class="mc-muted" style="font-size:0.8rem;">{{ it.media_type | tipo_label }}{% if it.year %} · {{ it.year }}{% endif %}{% if entry.entry_note %} — {{ entry.entry_note }}{% endif %}</div>
+        </div>
+        <div class="mc-row" style="gap:4px;">
+            {% if lista.is_shared_house %}
+            <form method="post" action="/listas/{{ lista.id }}/visto-juntos">
+                <input type="hidden" name="title" value="{{ it.title }}">
+                <input type="hidden" name="media_type" value="{{ it.media_type }}">
+                <button type="submit" class="mc-btn mc-btn-sm">Visto juntos</button>
+            </form>
+            {% endif %}
+            {% if lista.is_ranked %}
+            <form method="post" action="/listas/{{ lista.id }}/reordenar">
+                <input type="hidden" name="item_id" value="{{ it.id }}">
+                <button type="submit" name="direction" value="up" class="mc-btn mc-btn-sm mc-btn-ghost">↑</button>
+                <button type="submit" name="direction" value="down" class="mc-btn mc-btn-sm mc-btn-ghost">↓</button>
+            </form>
+            {% endif %}
+            {% if not lista.smart_filter_json %}
+            <form method="post" action="/listas/{{ lista.id }}/quitar/{{ it.id }}">
+                <button type="submit" class="mc-btn mc-btn-sm mc-btn-ghost">×</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+    {% else %}
+    <p class="mc-muted">Esta lista aún no tiene obras.</p>
+    {% endfor %}
+</div>
+
+{% if total_pages > 1 %}
+<div class="mc-pagination">
+    {% if page > 1 %}<a href="/listas/{{ lista.id }}?page={{ page - 1 }}" class="mc-btn mc-btn-sm">← Anterior</a>{% endif %}
+    <span class="mc-muted">Página {{ page }} / {{ total_pages }}</span>
+    {% if page < total_pages %}<a href="/listas/{{ lista.id }}?page={{ page + 1 }}" class="mc-btn mc-btn-sm">Siguiente →</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

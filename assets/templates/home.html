@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-page-head">
+    <div>
+        <h1 class="mc-title">{% if user %}Hola, {{ user.nombre }}{% else %}Media Catalog{% endif %}</h1>
+        <p class="mc-subtitle">{{ total_items }} obras en tu biblioteca</p>
+    </div>
+    <div class="mc-row">
+        <button type="button" class="mc-btn" data-open-dialog="mc-palette-dialog">Buscar / Añadir (Ctrl+K)</button>
+        <a href="/manual" class="mc-btn mc-btn-primary">+ Obra</a>
+    </div>
+</div>
+
+{% if show_onboarding_hint %}
+<div class="mc-panel" style="border-color:var(--accent);">
+    <div class="mc-row mc-between">
+        <div>
+            <strong>¿Primera vez aquí?</strong>
+            <div class="mc-muted" style="font-size:0.86rem;">Configura idioma, tema e importa tus datos en 30 segundos.</div>
+        </div>
+        <a href="/bienvenida" class="mc-btn mc-btn-primary mc-btn-sm">Configurar</a>
+    </div>
+</div>
+{% endif %}
+
+<!-- 5 contadores resumen que enlazan a /catalogo?estado=... -->
+<div class="mc-kpi-row">
+    <a href="/catalogo?estado=en_progreso" class="mc-kpi">
+        <span class="mc-kpi-val">{{ count_en_progreso }}</span>
+        <span class="mc-kpi-lbl">En progreso</span>
+    </a>
+    <a href="/catalogo?estado=pendiente" class="mc-kpi">
+        <span class="mc-kpi-val">{{ count_pendiente }}</span>
+        <span class="mc-kpi-lbl">Pendientes</span>
+    </a>
+    <a href="/catalogo?estado=al_dia" class="mc-kpi">
+        <span class="mc-kpi-val">{{ count_al_dia }}</span>
+        <span class="mc-kpi-lbl">Al día</span>
+    </a>
+    <a href="/catalogo?estado=completado" class="mc-kpi">
+        <span class="mc-kpi-val">{{ count_completado }}</span>
+        <span class="mc-kpi-lbl">Completadas</span>
+    </a>
+    <a href="/catalogo?estado=wishlist" class="mc-kpi">
+        <span class="mc-kpi-val">{{ count_wishlist }}</span>
+        <span class="mc-kpi-lbl">Wishlist</span>
+    </a>
+</div>
+
+{% if continuing %}
+<section style="margin-bottom:26px;">
+    <div class="mc-row mc-between" style="margin-bottom:12px;">
+        <h2 class="mc-eyebrow" style="margin:0;">Continuar</h2>
+        <a href="/catalogo?estado=en_progreso" class="mc-muted" style="font-size:0.82rem;text-decoration:none;">Ver todo →</a>
+    </div>
+    <div class="mc-grid size-m">
+        {% for item in continuing %}
+        <div class="mc-card" data-tipo="{{ item.media_type }}">
+            {% include "partials/item_card.html" %}
+            {% if item.episode_stats and item.episode_stats.next_episode_id %}
+            <div id="item-progress-{{ item.id }}">
+                <button type="button" class="mc-btn mc-btn-sm mc-btn-primary" style="width:100%;"
+                        hx-post="/item/{{ item.id }}/progreso"
+                        hx-vals='{"delta":"1"}'
+                        hx-target="#item-progress-{{ item.id }}"
+                        hx-swap="outerHTML">✓ +1 {{ item.episode_stats.next_episode_label }}</button>
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+<!-- Secciones secundarias en bloques desplegables elegantes -->
+<details class="mc-accordion">
+    <summary>
+        <span>¿Qué hago ahora? + Duelo de 3</span>
+        <span class="mc-acc-meta">{{ duel | length }} opciones</span>
+    </summary>
+    <div class="mc-accordion-body">
+        <div class="mc-row" style="margin-bottom:12px;">
+            <button type="button" class="mc-btn mc-btn-sm" hx-get="/tengo-tiempo?minutos=30" hx-target="#mc-now-panel">30 min</button>
+            <button type="button" class="mc-btn mc-btn-sm" hx-get="/tengo-tiempo?minutos=90" hx-target="#mc-now-panel">90 min</button>
+            <button type="button" class="mc-btn mc-btn-sm" hx-get="/tengo-tiempo?minutos=180" hx-target="#mc-now-panel">3 horas</button>
+            <button type="button" class="mc-btn mc-btn-sm mc-btn-primary" hx-get="/duelo" hx-target="#mc-now-panel">Duelo de 3</button>
+        </div>
+        <div id="mc-now-panel">
+            {% if duel %}
+            <div class="mc-grid size-s">
+                {% for rec in duel %}
+                {% set item = rec.item %}
+                {% include "partials/item_card.html" %}
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="mc-muted">Añade pendientes para recibir recomendaciones.</p>
+            {% endif %}
+        </div>
+    </div>
+</details>
+
+<details class="mc-accordion">
+    <summary>
+        <span>Porque te gustó…</span>
+        <span class="mc-acc-meta">{{ recommendations | length }} sugerencias</span>
+    </summary>
+    <div class="mc-accordion-body">
+        <div class="mc-grid size-s">
+            {% for rec in recommendations %}
+            {% set item = rec.item %}
+            {% include "partials/item_card.html" %}
+            {% endfor %}
+        </div>
+    </div>
+</details>
+
+<details class="mc-accordion">
+    <summary>
+        <span>Próximamente</span>
+        <span class="mc-acc-meta">{{ upcoming | length }} estrenos</span>
+    </summary>
+    <div class="mc-accordion-body">
+        {% if upcoming %}
+        <div class="mc-list">
+            {% for up in upcoming %}
+            <a href="/item/{{ up.id }}" class="mc-list-row" style="text-decoration:none;color:inherit;">
+                <span class="mc-badge">{{ up.release_date }}</span>
+                <strong>{{ up.title }}</strong>
+                <span class="mc-muted">{{ up.media_type | tipo_label }}</span>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="mc-muted">No hay estrenos próximos registrados. <a href="/calendario">Ir al Calendario →</a></p>
+        {% endif %}
+    </div>
+</details>
+
+<details class="mc-accordion">
+    <summary>
+        <span>Reto anual {{ current_year }} y racha</span>
+        <span class="mc-acc-meta">{% if activity %}{{ activity.total_completed }} completadas · racha {{ activity.streak_days }} d{% endif %}</span>
+    </summary>
+    <div class="mc-accordion-body">
+        {% if activity %}
+        <p>Completadas este año: <strong>{{ activity.total_completed }}</strong> · Racha actual: <strong>{{ activity.streak_days }} días</strong>.</p>
+        {% endif %}
+        <a href="/actividad" class="mc-btn mc-btn-sm">Editar reto y ver Diario →</a>
+    </div>
+</details>
+
+<details class="mc-accordion">
+    <summary>
+        <span>Wishlist y Completados recientes</span>
+        <span class="mc-acc-meta">{{ count_wishlist }} / {{ recent_completed | length }}</span>
+    </summary>
+    <div class="mc-accordion-body">
+        {% if recent_completed %}
+        <h4 class="mc-eyebrow">Completados recientes</h4>
+        <div class="mc-grid size-s" style="margin-bottom:16px;">
+            {% for item in recent_completed %}
+            {% include "partials/item_card.html" %}
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% if wishlist %}
+        <h4 class="mc-eyebrow">Wishlist</h4>
+        <div class="mc-grid size-s">
+            {% for item in wishlist %}
+            {% include "partials/item_card.html" %}
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+</details>
+{% endblock %}

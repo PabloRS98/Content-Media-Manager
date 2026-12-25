@@ -192,8 +192,7 @@ pub async fn igdb_search(
             .get("first_release_date")
             .and_then(|v| v.as_i64())
             .and_then(|ts| chrono::DateTime::from_timestamp(ts, 0))
-            .map(|dt| dt.format("%Y").to_string().parse::<i64>().ok())
-            .flatten();
+            .and_then(|dt| dt.format("%Y").to_string().parse::<i64>().ok());
         out.push(ProviderSearchResult {
             source: "igdb".to_string(),
             external_id: id.to_string(),

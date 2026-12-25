@@ -1,0 +1,27 @@
+<div id="ep-row-{{ ep.id }}" class="mc-ep-row {% if ep.watched %}watched{% endif %}">
+    <button type="button"
+            class="mc-btn mc-btn-sm {% if ep.watched %}mc-btn-primary{% endif %}"
+            hx-post="/item/{{ item.id }}/episodio/{{ ep.id }}/toggle"
+            hx-target="#ep-row-{{ ep.id }}"
+            hx-swap="outerHTML"
+            aria-label="Marcar episodio">
+        {% if ep.watched %}✓{% else %}○{% endif %}
+    </button>
+    <div class="mc-spoiler-wrap">
+        <div class="mc-ep-title">
+            <strong>T{{ ep.season_number }}E{{ ep.episode_number }}</strong>
+            {% if ep.name %} — {{ ep.name }}{% endif %}
+            {% if ep.air_date %}<span class="mc-muted" style="font-size:0.78rem;"> · {{ ep.air_date }}</span>{% endif %}
+        </div>
+        {% if ep.overview %}
+        {% if user and user.anti_spoiler_episodios and not ep.watched %}
+        <div class="mc-muted mc-spoiler-blur" data-reveal-spoiler style="font-size:0.82rem;">{{ ep.overview | truncate_chars(180) }}</div>
+        {% else %}
+        <div class="mc-muted" style="font-size:0.82rem;">{{ ep.overview | truncate_chars(180) }}</div>
+        {% endif %}
+        {% endif %}
+    </div>
+    <form method="post" action="/item/{{ item.id }}/marcar-hasta/{{ ep.id }}">
+        <button type="submit" class="mc-btn mc-btn-sm mc-btn-ghost" title="Marcar vistos hasta aquí">Hasta aquí</button>
+    </form>
+</div>

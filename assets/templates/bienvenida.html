@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-panel" style="max-width:620px;margin:28px auto;">
+    <p class="mc-eyebrow">Configuración rápida · 30 s</p>
+    <h1 class="mc-title" style="margin-bottom:8px;">Bienvenido a Media Catalog</h1>
+    <p class="mc-subtitle" style="margin-bottom:20px;">Todo es opcional y puedes cambiarlo después en Ajustes.</p>
+
+    <form method="post" action="/bienvenida">
+        <div class="mc-form-grid">
+            {% if not user %}
+            <div class="mc-field">
+                <label for="nombre">Tu nombre</label>
+                <input id="nombre" name="nombre" class="mc-input" placeholder="Ej. Pablo" required>
+            </div>
+            {% endif %}
+            <div class="mc-field">
+                <label for="idioma">Idioma preferido</label>
+                <select id="idioma" name="idioma" class="mc-select">
+                    <option value="es">Español</option>
+                    <option value="en">English</option>
+                    <option value="orig">Original</option>
+                </select>
+            </div>
+            <div class="mc-field">
+                <label for="tema">Tema visual</label>
+                <select id="tema" name="tema" class="mc-select">
+                    {% for t in themes %}
+                    <option value="{{ t.id }}" {% if active_theme == t.id %}selected{% endif %}>{{ t.label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="mc-field">
+                <label for="escala_nota">Escala de nota</label>
+                <select id="escala_nota" name="escala_nota" class="mc-select">
+                    <option value="stars_5">Estrellas (0–5)</option>
+                    <option value="ten_decimal">Decimal (0–10)</option>
+                    <option value="hundred">Puntos (0–100)</option>
+                </select>
+            </div>
+        </div>
+        <div class="mc-row" style="margin-top:20px;">
+            <button type="submit" name="accion" value="seguir" class="mc-btn mc-btn-primary">Empezar ahora</button>
+            <button type="submit" name="accion" value="importar" class="mc-btn">Ir a importar datos</button>
+            <a href="/" class="mc-btn mc-btn-ghost">Saltar</a>
+        </div>
+    </form>
+</div>
+{% endblock %}

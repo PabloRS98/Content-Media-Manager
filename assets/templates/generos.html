@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-page-head">
+    <div>
+        <h1 class="mc-title">Géneros</h1>
+        <p class="mc-subtitle">Renombra y fusiona géneros de tu biblioteca</p>
+    </div>
+</div>
+<div class="mc-table-wrap">
+    <table class="mc-table">
+        <thead><tr><th>Género</th><th>Obras</th><th>Renombrar</th></tr></thead>
+        <tbody>
+            {% for g in generos %}
+            <tr>
+                <td><a href="/catalogo?genero={{ g.nombre | urlencode }}" style="color:inherit;">{{ g.nombre }}</a></td>
+                <td>{{ g.count }}</td>
+                <td>
+                    <form method="post" action="/generos/renombrar" class="mc-row" style="gap:6px;">
+                        <input type="hidden" name="genero_id" value="{{ g.id }}">
+                        <input name="nuevo_nombre" class="mc-input" placeholder="Nuevo nombre" style="max-width:190px;">
+                        <button type="submit" class="mc-btn mc-btn-sm">Renombrar</button>
+                    </form>
+                </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" class="mc-muted">Sin géneros registrados.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+{% if generos | length >= 2 %}
+<div class="mc-panel" style="margin-top:16px;">
+    <h3 class="mc-eyebrow" style="margin-top:0;">Fusionar dos géneros</h3>
+    <form method="post" action="/generos/fusionar" class="mc-row">
+        <select name="source_id" class="mc-select" style="width:auto;">
+            {% for g in generos %}<option value="{{ g.id }}">{{ g.nombre }}</option>{% endfor %}
+        </select>
+        <span>→</span>
+        <select name="target_id" class="mc-select" style="width:auto;">
+            {% for g in generos %}<option value="{{ g.id }}">{{ g.nombre }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="mc-btn mc-btn-primary mc-btn-sm">Fusionar</button>
+    </form>
+</div>
+{% endif %}
+{% endblock %}

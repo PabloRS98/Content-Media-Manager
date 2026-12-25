@@ -42,3 +42,33 @@
 
 ### Siguiente paso concreto (Macro-Bloque 2)
 - Implementar `crates/mc-server` (Axum + plantillas Askama/Maud/HTML + HTMX + assets embebidos/estáticos + rutas auth/catálogo/búsqueda/proveedores/webhooks/sync/export/import + scheduler Tokio).
+
+## Macro-Bloque 2: `mc-server` + Interfaz completa «Calma Editorial y Desplegables» — COMPLETADO
+
+- **Rama**: `v2-rust`
+- **Estado de compilación**: `cargo clippy -p mc-core -p mc-server -- -D warnings` (0 errores) y `cargo test -p mc-core -p mc-server` (22 unit + 5 integration en `mc-core`, 3 integration en `mc-server` — 100% en verde).
+- **Cuota 5h al cerrar**: `19.6%` (`5h_rem=0.1957`, reset `2026-12-25T06:17:53Z`).
+
+### Módulos completados en `crates/mc-server/src/`
+- `lib.rs` / `main.rs`: expone `build_state`, `build_app`, `serve` (reutilizable por `mc-desktop`) y binario servidor CLI/Docker.
+- `assets.rs`: `rust-embed` de `assets/templates/` y `assets/static/` con cache-busting SHA256 (`static_url`), `/static/{*path}` y `/covers/{filename}` validando basename seguro.
+- `middleware.rs`: `HostPermitido`, `CSRFProtection` estricto (excluye `/webhooks/*`, `/sync/*`, `/api/sync/*`), `SecurityHeaders` + CSP sin `'unsafe-inline'` en `script-src`, HTTP Basic Auth opcional con `RateLimiter`, sesión firmada HMAC-SHA256 y `auto_single_user`.
+- `templates.rs`: `minijinja` desde plantillas embebidas con filtros (`format_rating`, `rating_display`, `tipo_label`, `tipo_plural`, `estado_label`, `markdown`, `cover_src`, `truncate_chars`, `hours_fmt`, `pct`, `urlencode`) y `hx_toast_header` ASCII-seguro (`\uXXXX`).
+- `scheduler.rs`: Tokio background scheduler (backup diario rotativo 04:45 local, refresco periódico de seguidos con avisos Telegram agrupados, sync Steam opcional) + `JobStatusRegistry` para `/estado`.
+- `routes/`:
+  - `home.rs`: `/salud`, `/`, `/bienvenida`, `/paleta`, `/tengo-tiempo`, `/sugerencia`, `/duelo`.
+  - `catalog.rs`: `/catalogo`, `/catalogo/lote`, `/catalogo/completar-portadas`, `/manual`, `/agregar`, `/persona`, `/sagas`.
+  - `item.rs`: `/item/{id}`, editar, eliminar, micro-acciones HTMX (`estado`, `nota`, `favorito`, `progreso`, `episodio/toggle`, `marcar-hasta`, `temporada/marcar`, `temporada/nota`, `especiales`), consumos, citas, sesiones, subida portada, recomendar casa y `/deshacer/{action_id}`.
+  - `lists.rs`: `/listas`, `/listas/{id}`, ranking/reordenar, listas inteligentes, compartidas de casa (`visto-juntos`) y export MD/CSV.
+  - `activity.rs`: `/actividad` (heatmap 365 días + reto anual), `/calendario`, `/estadisticas`, `/estadisticas/wrapped`.
+  - `tools.rs`: `/importar` (JSON v1/v2, Letterboxd `.zip`, Goodreads, IMDb, Trakt, Juegos, OPML), `/exportar/json`, `/exportar/csv`, `/generos`, `/herramientas/duplicados`, `/estado`, `/estado/backup/{filename}`.
+  - `accounts.rs`: `/cuentas`, `/ajustes`, `/cuentas/ajustes`, perfil, tema, asistente de claves API + autodetectar/probar, bootstrap, regenerar token webhook y borrado de cuenta.
+  - `api.rs`: `/webhooks/plex/{token}`, `/webhooks/jellyfin/{token}`, `/ical/{token}` (`.ics`), `/api/sync/delta`, `/sync/pull`, `/sync/push`.
+
+### UI/UX «Calma Editorial y Desplegables» (`assets/`)
+- `assets/static/css/style.css`: añadidos los 5 temas (`vintage-dark`, `vintage-light`, `oled-black`, `nordic-slate`, `clean-light`), colores `--c-anime`/`--c-manga`, shell lateral con grupos desplegables, barra móvil de 5 botones, acordeones `<details>`, popovers, `<dialog>`, heatmap 365, tabla densa, barra de lote y toasts con Deshacer.
+- `assets/static/js/{tema,app,catalogo,stats}.js`: cero `<script>` inline, persistencia nav en `localStorage`, popovers/diálogos accesibles (`Ctrl+K`, `/`, `?`, `Esc`), spoilers, toasts con Undo, bulk edit y Wrapped PNG via Canvas.
+- 28 plantillas MiniJinja en `assets/templates/` (shell `base.html`, 8 parciales HTMX y 19 páginas).
+
+### Siguiente paso concreto (Macro-Bloque 3)
+- Implementar `crates/mc-desktop` arrancando `mc-server::serve` embebido en `127.0.0.1:<puerto_efimero>` dentro de WebView/tray de escritorio.

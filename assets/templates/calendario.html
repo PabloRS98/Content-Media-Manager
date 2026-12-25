@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="mc-page-head">
+    <div>
+        <h1 class="mc-title">Calendario</h1>
+        <p class="mc-subtitle">Próximos episodios y estrenos</p>
+    </div>
+    <div class="mc-row">
+        <a href="/calendario?vista=agenda" class="mc-btn mc-btn-sm {% if vista == 'agenda' %}mc-btn-primary{% endif %}">Agenda</a>
+        <a href="/calendario?vista=mes" class="mc-btn mc-btn-sm {% if vista == 'mes' %}mc-btn-primary{% endif %}">Cuadrícula</a>
+        {% if ical_token %}
+        <a href="/ical/{{ ical_token }}.ics" class="mc-btn mc-btn-sm">Suscripción .ics</a>
+        {% endif %}
+    </div>
+</div>
+
+{% if recent_unwatched %}
+<details class="mc-accordion" open>
+    <summary>
+        <span>Emitidos hace poco y pendientes de ver</span>
+        <span class="mc-acc-meta">{{ recent_unwatched | length }}</span>
+    </summary>
+    <div class="mc-accordion-body">
+        <div class="mc-list">
+            {% for ev in recent_unwatched %}
+            <a href="/item/{{ ev.item_id }}" class="mc-list-row" style="text-decoration:none;color:inherit;">
+                <span class="mc-badge">{{ ev.date }}</span>
+                <strong>{{ ev.title }} — {{ ev.label }}</strong>
+                <span class="mc-muted">{{ ev.media_type | tipo_label }}</span>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+</details>
+{% endif %}
+
+<div class="mc-panel">
+    <h2 class="mc-eyebrow" style="margin-top:0;">Próximos lanzamientos ({{ events | length }})</h2>
+    <div class="mc-list">
+        {% for ev in events %}
+        <a href="/item/{{ ev.item_id }}" class="mc-list-row" style="text-decoration:none;color:inherit;">
+            <span class="mc-badge">{{ ev.date }}</span>
+            <strong>{{ ev.title }} · {{ ev.label }}</strong>
+            <span class="mc-muted">{{ ev.kind }}</span>
+        </a>
+        {% else %}
+        <p class="mc-muted">Sin próximos episodios o estrenos programados.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

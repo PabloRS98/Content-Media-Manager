@@ -512,14 +512,14 @@ pub fn import_goodreads_csv(conn: &Connection, usuario_id: i64, csv_bytes: &[u8]
         let book_format = row
             .get("Binding")
             .or_else(|| row.get("Format"))
-            .and_then(|s| {
+            .map(|s| {
                 let l = s.to_lowercase();
                 if l.contains("audio") {
-                    Some(BookFormat::Audiolibro)
+                    BookFormat::Audiolibro
                 } else if l.contains("kindle") || l.contains("ebook") {
-                    Some(BookFormat::Ebook)
+                    BookFormat::Ebook
                 } else {
-                    Some(BookFormat::Fisico)
+                    BookFormat::Fisico
                 }
             });
         let tags = row

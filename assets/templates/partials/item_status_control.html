@@ -1,0 +1,18 @@
+<div id="item-status-{{ item.id }}" class="mc-popover">
+    <button type="button" class="mc-btn mc-btn-primary" data-popover-trigger aria-expanded="false">
+        {{ item.status | estado_label(item.media_type) }} ▾
+    </button>
+    <div class="mc-popover-menu left" hidden>
+        {% for st in all_statuses %}
+        <button type="button"
+                class="mc-popover-item"
+                hx-post="/item/{{ item.id }}/estado"
+                hx-vals='{"status":"{{ st.id }}"}'
+                hx-target="#item-status-{{ item.id }}"
+                hx-swap="outerHTML">
+            <span>{{ st.id | estado_label(item.media_type) }}</span>
+            {% if item.status == st.id %}<span>✓</span>{% endif %}
+        </button>
+        {% endfor %}
+    </div>
+</div>

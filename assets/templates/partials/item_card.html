@@ -1,0 +1,42 @@
+<article class="mc-card" data-tipo="{{ item.media_type }}">
+    <div class="mc-poster-wrap">
+        <input type="checkbox" class="mc-bulk-check" value="{{ item.id }}" aria-label="Seleccionar {{ item.title }}">
+        <a href="/item/{{ item.id }}" aria-label="Ver {{ item.title }}">
+            {% set csrc = item.cover_local | cover_src(item.cover_url) %}
+            {% if csrc %}
+            <img src="{{ csrc }}" alt="{{ item.title }}" class="mc-poster" loading="lazy">
+            {% else %}
+            <div class="mc-poster-fallback">
+                <span class="mc-eyebrow">{{ item.media_type | tipo_label }}</span>
+                <strong style="margin-top:6px;">{{ item.title | truncate_chars(40) }}</strong>
+            </div>
+            {% endif %}
+        </a>
+        <div class="mc-card-more mc-popover">
+            <button type="button" class="mc-card-more-btn" data-popover-trigger aria-expanded="false" aria-label="Acciones rápidas">⋯</button>
+            <div class="mc-popover-menu" hidden>
+                <a href="/item/{{ item.id }}" class="mc-popover-item">Abrir ficha</a>
+                <button type="button" class="mc-popover-item" hx-post="/item/{{ item.id }}/favorito" hx-swap="none">
+                    {% if item.is_favorite %}Quitar favorito{% else %}♥ Favorito{% endif %}
+                </button>
+                <button type="button" class="mc-popover-item" hx-post="/item/{{ item.id }}/estado" hx-vals='{"status":"en_progreso","compact":"1"}' hx-swap="none">En progreso</button>
+                <button type="button" class="mc-popover-item" hx-post="/item/{{ item.id }}/estado" hx-vals='{"status":"completado","compact":"1"}' hx-swap="none">Completado</button>
+                <button type="button" class="mc-popover-item" hx-post="/item/{{ item.id }}/estado" hx-vals='{"status":"en_pausa","compact":"1"}' hx-swap="none">En pausa</button>
+            </div>
+        </div>
+    </div>
+    <a href="/item/{{ item.id }}" class="mc-card-title">{{ item.title }}</a>
+    <div class="mc-card-meta">
+        <span>{{ item.year or (item.creator | truncate_chars(18)) or (item.media_type | tipo_label) }}</span>
+        <span>{{ item.rating_100 | format_rating(escala_nota) }}</span>
+    </div>
+    {% if item.episode_stats and item.episode_stats.total > 0 %}
+    <div class="mc-progress-line" title="{{ item.episode_stats.watched }}/{{ item.episode_stats.total }}">
+        <div class="mc-progress-fill" style="width:{{ item.episode_stats.watched | pct(item.episode_stats.total) }}%;"></div>
+    </div>
+    {% elif item.progress_total and item.progress_total > 0 %}
+    <div class="mc-progress-line">
+        <div class="mc-progress-fill" style="width:{{ (item.progress_current or 0) | pct(item.progress_total) }}%;"></div>
+    </div>
+    {% endif %}
+</article>

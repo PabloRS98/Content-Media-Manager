@@ -1,0 +1,11 @@
+<form id="item-rating-{{ item.id }}" hx-post="/item/{{ item.id }}/nota" hx-target="#item-rating-{{ item.id }}" hx-swap="outerHTML" class="mc-row" style="gap:6px;">
+    <input type="number" name="rating" step="0.5" min="0"
+           max="{% if escala_nota == 'stars_5' %}5{% elif escala_nota == 'hundred' %}100{% else %}10{% endif %}"
+           class="mc-input" style="width:90px;"
+           placeholder="Nota"
+           value="{% if item.rating_100 is not none %}{% if escala_nota == 'stars_5' %}{{ (item.rating_100 / 20) | round(1) }}{% elif escala_nota == 'hundred' %}{{ item.rating_100 }}{% else %}{{ (item.rating_100 / 10) | round(1) }}{% endif %}{% endif %}">
+    <button type="submit" class="mc-btn mc-btn-sm">Guardar</button>
+    {% if item.rating_100 is not none %}
+    <span class="mc-muted" style="font-size:0.84rem;">{{ item.rating_100 | format_rating(escala_nota) }}</span>
+    {% endif %}
+</form>
