@@ -610,6 +610,103 @@ pub async fn ajustes_cerrar_otras_sesiones(
     resp
 }
 
+#[derive(Deserialize)]
+pub struct MediosForm {
+    pub reset_colors: Option<String>,
+    pub media_libro: Option<String>,
+    pub media_pelicula: Option<String>,
+    pub media_serie: Option<String>,
+    pub media_anime: Option<String>,
+    pub media_manga: Option<String>,
+    pub media_videojuego: Option<String>,
+    pub media_podcast: Option<String>,
+    pub color_libro: Option<String>,
+    pub color_pelicula: Option<String>,
+    pub color_serie: Option<String>,
+    pub color_anime: Option<String>,
+    pub color_manga: Option<String>,
+    pub color_videojuego: Option<String>,
+    pub color_podcast: Option<String>,
+}
+
+pub async fn ajustes_medios(
+    State(state): State<AppState>,
+    Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
+    Form(form): Form<MediosForm>,
+) -> Response {
+    let user = match require_user_or_redirect(&user_opt) {
+        Ok(u) => u,
+        Err(resp) => return resp,
+    };
+    let selected: Vec<mc_core::models::MediaType> = [
+        (&form.media_libro, mc_core::models::MediaType::Libro),
+        (&form.media_pelicula, mc_core::models::MediaType::Pelicula),
+        (&form.media_serie, mc_core::models::MediaType::Serie),
+        (&form.media_anime, mc_core::models::MediaType::Anime),
+        (&form.media_manga, mc_core::models::MediaType::Manga),
+        (
+            &form.media_videojuego,
+            mc_core::models::MediaType::Videojuego,
+        ),
+        (&form.media_podcast, mc_core::models::MediaType::Podcast),
+    ]
+    .into_iter()
+    .filter(|(opt, _)| opt.is_some())
+    .map(|(_, mt)| mt)
+    .collect();
+    let enabled_csv = mc_core::models::MediaType::to_enabled_csv(&selected);
+    let colors_json = if form.reset_colors.is_some() {
+        None
+    } else {
+        let mut cmap = std::collections::BTreeMap::new();
+        for (mt, val) in [
+            (
+                mc_core::models::MediaType::Libro,
+                form.color_libro.as_deref(),
+            ),
+            (
+                mc_core::models::MediaType::Pelicula,
+                form.color_pelicula.as_deref(),
+            ),
+            (
+                mc_core::models::MediaType::Serie,
+                form.color_serie.as_deref(),
+            ),
+            (
+                mc_core::models::MediaType::Anime,
+                form.color_anime.as_deref(),
+            ),
+            (
+                mc_core::models::MediaType::Manga,
+                form.color_manga.as_deref(),
+            ),
+            (
+                mc_core::models::MediaType::Videojuego,
+                form.color_videojuego.as_deref(),
+            ),
+            (
+                mc_core::models::MediaType::Podcast,
+                form.color_podcast.as_deref(),
+            ),
+        ] {
+            if let Some(c) = val.map(str::trim) {
+                if mc_core::models::MediaType::is_valid_hex_color(c) {
+                    cmap.insert(mt.as_str().to_string(), c.to_lowercase());
+                }
+            }
+        }
+        mc_core::models::MediaType::serialize_category_colors(&cmap)
+    };
+    let _ = state.db.with_conn(|c| {
+        c.execute(
+            "UPDATE usuarios SET enabled_media_types = ?1, category_colors = ?2 WHERE id = ?3",
+            rusqlite::params![enabled_csv, colors_json, user.id],
+        )?;
+        Ok(())
+    });
+    Redirect::to("/ajustes").into_response()
+}
+
 pub async fn ajustes_eliminar_cuenta(
     State(state): State<AppState>,
     Extension(CurrentUser(user_opt)): Extension<CurrentUser>,

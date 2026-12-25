@@ -15,10 +15,15 @@
 <div class="mc-panel" style="border-color:var(--accent);">
     <div class="mc-row mc-between">
         <div>
-            <strong>¿Primera vez aquí?</strong>
-            <div class="mc-muted" style="font-size:0.86rem;">Configura idioma, tema e importa tus datos en 30 segundos.</div>
+            <strong>Guía rápida de Media Catalog</strong>
+            <div class="mc-muted" style="font-size:0.86rem;">Aprende lo básico en 30 segundos y elige qué tipos de medios quieres visibles.</div>
         </div>
-        <a href="/bienvenida" class="mc-btn mc-btn-primary mc-btn-sm">Configurar</a>
+        <div class="mc-row" style="gap:8px;">
+            <a href="/bienvenida" class="mc-btn mc-btn-primary mc-btn-sm">Abrir guía rápida</a>
+            <form method="post" action="/bienvenida/omitir">
+                <button type="submit" class="mc-btn mc-btn-sm mc-btn-ghost">Omitir</button>
+            </form>
+        </div>
     </div>
 </div>
 {% endif %}

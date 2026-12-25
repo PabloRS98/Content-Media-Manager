@@ -52,13 +52,18 @@ pub async fn catalogo(
     };
     let all_users = state.db.with_conn(list_usuarios).unwrap_or_default();
 
-    let media_types: Vec<MediaType> = p
+    let media_types: Vec<MediaType> = match p
         .tipo
         .as_deref()
         .filter(|s| !s.is_empty() && *s != "todos")
         .and_then(|s| MediaType::from_str(s).ok())
-        .into_iter()
-        .collect();
+    {
+        Some(mt) => vec![mt],
+        None if user.enabled_media_types.len() < MediaType::ALL.len() => {
+            user.enabled_media_types.clone()
+        }
+        None => vec![],
+    };
     let include_statuses: Vec<MediaStatus> = p
         .estado
         .as_deref()

@@ -29,6 +29,34 @@
         });
     });
 
+    // Vista previa en vivo y sincronización de localStorage para select[name="tema"]
+    document.querySelectorAll('select[name="tema"]').forEach(function (sel) {
+        sel.addEventListener("change", function () {
+            var t = sel.value;
+            document.documentElement.setAttribute("data-theme", t);
+            try { localStorage.setItem("mc_theme", t); } catch (e) {}
+        });
+    });
+
+    // Botón "Activar todos" para el selector de medios visibles
+    document.querySelectorAll("[data-select-all-media]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            document.querySelectorAll('.mc-media-toggle input[type="checkbox"]').forEach(function (cb) {
+                cb.checked = true;
+            });
+        });
+    });
+
+    // Vista previa en vivo del selector de color por categoría
+    document.querySelectorAll("[data-color-tipo]").forEach(function (inp) {
+        inp.addEventListener("input", function () {
+            var tipo = inp.getAttribute("data-color-tipo");
+            if (tipo && /^#[0-9a-fA-F]{6}$/.test(inp.value)) {
+                document.documentElement.style.setProperty("--c-" + tipo, inp.value);
+            }
+        });
+    });
+
     // ---------- Popovers accesibles (uno abierto a la vez) ----------
     function closeAllPopovers() {
         document.querySelectorAll(".mc-popover-menu").forEach(function (m) {

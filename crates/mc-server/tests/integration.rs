@@ -779,3 +779,134 @@ async fn block4_palette_external_button_clean_static_url_and_steam_route() {
     let steam_html = body_string(resp.into_body()).await;
     assert!(steam_html.contains("STEAM_API_KEY"));
 }
+
+#[tokio::test]
+async fn block5_onboarding_media_visibility_and_theme_popover_up() {
+    let (_tmp, state) = temp_state(None);
+    state
+        .db
+        .with_conn(|c| {
+            let u = mc_core::repo::create_usuario(c, "Tester", None)?;
+            mc_core::repo::create_item(
+                c,
+                u.id,
+                &mc_core::repo::NewMediaItem {
+                    media_type: Some(MediaType::Libro),
+                    title: "El Quijote".to_string(),
+                    ..Default::default()
+                },
+            )?;
+            mc_core::repo::create_item(
+                c,
+                u.id,
+                &mc_core::repo::NewMediaItem {
+                    media_type: Some(MediaType::Serie),
+                    title: "Severance".to_string(),
+                    ..Default::default()
+                },
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+    let app = build_app(state).await;
+
+    // 1. GET / muestra el aviso de guía rápida y el menú Tema hacia arriba
+    let resp = app
+        .clone()
+        .oneshot(Request::get("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let home_html = body_string(resp.into_body()).await;
+    assert!(home_html.contains("Guía rápida de Media Catalog"));
+    assert!(home_html.contains("mc-popover-menu left up"));
+
+    // 2. POST /bienvenida dejando solo Libros y Películas
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/bienvenida")
+                .header("sec-fetch-site", "same-origin")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(
+                    "medios_present=1&media_libro=1&media_pelicula=1&idioma=es&tema=nordic-slate&escala_nota=stars_5&accion=seguir",
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+
+    // 3. GET / ya no muestra el aviso de guía rápida
+    let resp = app
+        .clone()
+        .oneshot(Request::get("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let home_after = body_string(resp.into_body()).await;
+    assert!(!home_after.contains("Guía rápida de Media Catalog"));
+
+    // 4. GET /catalogo muestra El Quijote pero oculta Severance (sin borrarla)
+    let resp = app
+        .clone()
+        .oneshot(Request::get("/catalogo").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let cat_html = body_string(resp.into_body()).await;
+    assert!(cat_html.contains("El Quijote"));
+    assert!(!cat_html.contains("Severance"));
+
+    // 5. POST /ajustes/medios reactivando Series y cambiando color de Películas a verde (#22c55e)
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/ajustes/medios")
+                .header("sec-fetch-site", "same-origin")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(
+                    "media_libro=1&media_pelicula=1&media_serie=1&color_pelicula=%2322c55e",
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+
+    let resp = app
+        .clone()
+        .oneshot(Request::get("/catalogo").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let cat_restored = body_string(resp.into_body()).await;
+    assert!(cat_restored.contains("El Quijote"));
+    assert!(cat_restored.contains("Severance"));
+    assert!(cat_restored.contains("--c-pelicula:#22c55e;"));
+
+    // 6. Restaurar colores por defecto limpia la variable inline
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/ajustes/medios")
+                .header("sec-fetch-site", "same-origin")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(
+                    "media_libro=1&media_pelicula=1&media_serie=1&reset_colors=1",
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+
+    let resp = app
+        .oneshot(Request::get("/catalogo").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let cat_reset = body_string(resp.into_body()).await;
+    assert!(!cat_reset.contains("--c-pelicula:#22c55e;"));
+}

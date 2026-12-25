@@ -1,23 +1,24 @@
 use axum::{
     extract::{Extension, Query, State},
-    http::StatusCode,
+    http::{header, HeaderValue, StatusCode},
     response::{IntoResponse, Redirect, Response},
     Form, Json,
 };
 use chrono::{Datelike, Utc};
-use mc_core::config::get_setting_kv;
+use mc_core::auth::sign_session;
 use mc_core::domain::{compute_activity_stats, duel_of_three, recommend_local};
 use mc_core::models::{MediaStatus, MediaType, ProviderSearchResult};
 use mc_core::providers::{detect_input, DetectedInput};
 use mc_core::repo::{
-    count_by_status, create_usuario, list_annual_goals, list_usuarios, query_catalog, CatalogQuery,
+    count_by_media_type, count_by_status_for_types, create_usuario, list_annual_goals,
+    list_usuarios, query_catalog, CatalogQuery,
 };
 use serde::Deserialize;
 use serde_json::json;
 use std::str::FromStr;
 use std::time::Duration;
 
-use crate::middleware::{require_user_or_redirect, CurrentUser};
+use crate::middleware::{build_session_cookie, require_user_or_redirect, CurrentUser};
 use crate::templates::base_context;
 use crate::AppState;
 
@@ -58,9 +59,15 @@ pub async fn index(
     let uid = user.id;
     let year = Utc::now().year() as i64;
 
+    let enabled_filter: Vec<MediaType> = if user.enabled_media_types.len() < MediaType::ALL.len() {
+        user.enabled_media_types.clone()
+    } else {
+        vec![]
+    };
+
     let status_counts = state
         .db
-        .with_conn(|c| count_by_status(c, uid))
+        .with_conn(|c| count_by_status_for_types(c, uid, &user.enabled_media_types))
         .unwrap_or_default();
     let total_items: i64 = status_counts.values().sum();
 
@@ -71,6 +78,7 @@ pub async fn index(
                 c,
                 uid,
                 &CatalogQuery {
+                    media_types: enabled_filter.clone(),
                     include_statuses: vec![MediaStatus::EnProgreso],
                     sort_by: Some("updated_at".to_string()),
                     sort_desc: true,
@@ -100,6 +108,7 @@ pub async fn index(
                 c,
                 uid,
                 &CatalogQuery {
+                    media_types: enabled_filter.clone(),
                     include_statuses: vec![MediaStatus::Wishlist],
                     sort_by: Some("updated_at".to_string()),
                     sort_desc: true,
@@ -119,6 +128,7 @@ pub async fn index(
                 c,
                 uid,
                 &CatalogQuery {
+                    media_types: enabled_filter.clone(),
                     include_statuses: vec![MediaStatus::Completado],
                     sort_by: Some("completed_at".to_string()),
                     sort_desc: true,
@@ -132,6 +142,11 @@ pub async fn index(
         .unwrap_or_default();
 
     let today_s = Utc::now().format("%Y-%m-%d").to_string();
+    let allowed_type_strs: Vec<&str> = user
+        .enabled_media_types
+        .iter()
+        .map(|mt| mt.as_str())
+        .collect();
     let upcoming: Vec<serde_json::Value> = state
         .db
         .with_conn(|c| {
@@ -139,7 +154,7 @@ pub async fn index(
                 "SELECT id, title, media_type, release_date, cover_local, cover_url
                  FROM media_items
                  WHERE usuario_id = ?1 AND release_date IS NOT NULL AND release_date >= ?2
-                 ORDER BY release_date ASC LIMIT 8",
+                 ORDER BY release_date ASC LIMIT 24",
             )?;
             let rows = stmt.query_map(rusqlite::params![uid, today_s], |r| {
                 Ok(json!({
@@ -151,7 +166,17 @@ pub async fn index(
                     "cover_url": r.get::<_, Option<String>>(5)?,
                 }))
             })?;
-            Ok(rows.filter_map(|x| x.ok()).collect())
+            Ok(rows
+                .filter_map(|x| x.ok())
+                .filter(|v| {
+                    allowed_type_strs.is_empty()
+                        || v.get("media_type")
+                            .and_then(|s| s.as_str())
+                            .map(|mt| allowed_type_strs.contains(&mt))
+                            .unwrap_or(true)
+                })
+                .take(8)
+                .collect())
         })
         .unwrap_or_default();
 
@@ -164,13 +189,7 @@ pub async fn index(
         .with_conn(|c| list_annual_goals(c, uid, year))
         .unwrap_or_default();
 
-    let show_onboarding_hint = total_items == 0
-        && state
-            .db
-            .with_conn(|c| get_setting_kv(c, "ONBOARDING_DONE"))
-            .ok()
-            .flatten()
-            .is_none();
+    let show_onboarding_hint = !user.onboarding_done;
 
     let mut ctx = base_context(Some(user), &all_users, "inicio", "Inicio");
     ctx.insert("total_items".into(), json!(total_items));
@@ -213,7 +232,12 @@ pub async fn bienvenida_get(
     Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
 ) -> Response {
     let all_users = state.db.with_conn(list_usuarios).unwrap_or_default();
-    let ctx = base_context(user_opt.as_ref(), &all_users, "bienvenida", "Bienvenida");
+    let counts_by_type = user_opt
+        .as_ref()
+        .and_then(|u| state.db.with_conn(|c| count_by_media_type(c, u.id)).ok())
+        .unwrap_or_default();
+    let mut ctx = base_context(user_opt.as_ref(), &all_users, "bienvenida", "Bienvenida");
+    ctx.insert("counts_by_type".into(), json!(counts_by_type));
     state.render("bienvenida.html", serde_json::Value::Object(ctx))
 }
 
@@ -224,6 +248,47 @@ pub struct BienvenidaForm {
     pub tema: Option<String>,
     pub escala_nota: Option<String>,
     pub accion: Option<String>,
+    pub medios_present: Option<String>,
+    pub reset_colors: Option<String>,
+    pub media_libro: Option<String>,
+    pub media_pelicula: Option<String>,
+    pub media_serie: Option<String>,
+    pub media_anime: Option<String>,
+    pub media_manga: Option<String>,
+    pub media_videojuego: Option<String>,
+    pub media_podcast: Option<String>,
+    pub color_libro: Option<String>,
+    pub color_pelicula: Option<String>,
+    pub color_serie: Option<String>,
+    pub color_anime: Option<String>,
+    pub color_manga: Option<String>,
+    pub color_videojuego: Option<String>,
+    pub color_podcast: Option<String>,
+}
+
+fn collect_selected_media(
+    media_libro: &Option<String>,
+    media_pelicula: &Option<String>,
+    media_serie: &Option<String>,
+    media_anime: &Option<String>,
+    media_manga: &Option<String>,
+    media_videojuego: &Option<String>,
+    media_podcast: &Option<String>,
+) -> Vec<MediaType> {
+    let pairs = [
+        (media_libro, MediaType::Libro),
+        (media_pelicula, MediaType::Pelicula),
+        (media_serie, MediaType::Serie),
+        (media_anime, MediaType::Anime),
+        (media_manga, MediaType::Manga),
+        (media_videojuego, MediaType::Videojuego),
+        (media_podcast, MediaType::Podcast),
+    ];
+    pairs
+        .into_iter()
+        .filter(|(opt, _)| opt.is_some())
+        .map(|(_, mt)| mt)
+        .collect()
 }
 
 pub async fn bienvenida_post(
@@ -234,29 +299,99 @@ pub async fn bienvenida_post(
     let idioma = form.idioma.as_deref().unwrap_or("es");
     let tema = form.tema.as_deref().unwrap_or("vintage-dark");
     let escala = form.escala_nota.as_deref().unwrap_or("stars_5");
+    let enabled_csv = if form.medios_present.is_some() {
+        let selected = collect_selected_media(
+            &form.media_libro,
+            &form.media_pelicula,
+            &form.media_serie,
+            &form.media_anime,
+            &form.media_manga,
+            &form.media_videojuego,
+            &form.media_podcast,
+        );
+        MediaType::to_enabled_csv(&selected)
+    } else {
+        None
+    };
 
+    let colors_json = if form.reset_colors.is_some() {
+        None
+    } else {
+        let mut cmap = std::collections::BTreeMap::new();
+        for (mt, val) in [
+            (MediaType::Libro, form.color_libro.as_deref()),
+            (MediaType::Pelicula, form.color_pelicula.as_deref()),
+            (MediaType::Serie, form.color_serie.as_deref()),
+            (MediaType::Anime, form.color_anime.as_deref()),
+            (MediaType::Manga, form.color_manga.as_deref()),
+            (MediaType::Videojuego, form.color_videojuego.as_deref()),
+            (MediaType::Podcast, form.color_podcast.as_deref()),
+        ] {
+            if let Some(c) = val.map(str::trim) {
+                if MediaType::is_valid_hex_color(c) {
+                    cmap.insert(mt.as_str().to_string(), c.to_lowercase());
+                }
+            }
+        }
+        MediaType::serialize_category_colors(&cmap)
+    };
+
+    let created_user = state
+        .db
+        .with_conn(|c| {
+            mc_core::config::set_setting_kv(c, "ONBOARDING_DONE", "1")?;
+            if let Some(u) = user_opt.as_ref() {
+                c.execute(
+                    "UPDATE usuarios SET idioma_preferido = ?1, tema = ?2, escala_nota = ?3, enabled_media_types = ?4, category_colors = ?5, onboarding_done = 1 WHERE id = ?6",
+                    rusqlite::params![idioma, tema, escala, enabled_csv, colors_json, u.id],
+                )?;
+                Ok(None)
+            } else if let Some(nombre) = form.nombre.as_deref().filter(|s| !s.trim().is_empty()) {
+                let u = create_usuario(c, nombre, None)?;
+                c.execute(
+                    "UPDATE usuarios SET idioma_preferido = ?1, tema = ?2, escala_nota = ?3, enabled_media_types = ?4, category_colors = ?5, onboarding_done = 1 WHERE id = ?6",
+                    rusqlite::params![idioma, tema, escala, enabled_csv, colors_json, u.id],
+                )?;
+                Ok(Some(u))
+            } else {
+                Ok(None)
+            }
+        })
+        .ok()
+        .flatten();
+
+    let dest = if form.accion.as_deref() == Some("importar") {
+        "/importar"
+    } else {
+        "/"
+    };
+    let mut resp = Redirect::to(dest).into_response();
+    if let Some(new_u) = created_user {
+        let cfg = state.settings_snapshot();
+        if let Ok(tok) = sign_session(new_u.id, new_u.sesion_version, &state.session_secret) {
+            if let Ok(hv) = HeaderValue::from_str(&build_session_cookie(&tok, cfg.secure_cookies)) {
+                resp.headers_mut().append(header::SET_COOKIE, hv);
+            }
+        }
+    }
+    resp
+}
+
+pub async fn bienvenida_omitir(
+    State(state): State<AppState>,
+    Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
+) -> Response {
     let _ = state.db.with_conn(|c| {
         mc_core::config::set_setting_kv(c, "ONBOARDING_DONE", "1")?;
         if let Some(u) = user_opt.as_ref() {
             c.execute(
-                "UPDATE usuarios SET idioma_preferido = ?1, tema = ?2, escala_nota = ?3 WHERE id = ?4",
-                rusqlite::params![idioma, tema, escala, u.id],
-            )?;
-        } else if let Some(nombre) = form.nombre.as_deref().filter(|s| !s.trim().is_empty()) {
-            let u = create_usuario(c, nombre, None)?;
-            c.execute(
-                "UPDATE usuarios SET idioma_preferido = ?1, tema = ?2, escala_nota = ?3 WHERE id = ?4",
-                rusqlite::params![idioma, tema, escala, u.id],
+                "UPDATE usuarios SET onboarding_done = 1 WHERE id = ?1",
+                rusqlite::params![u.id],
             )?;
         }
         Ok(())
     });
-
-    if form.accion.as_deref() == Some("importar") {
-        Redirect::to("/importar").into_response()
-    } else {
-        Redirect::to("/").into_response()
-    }
+    Redirect::to("/").into_response()
 }
 
 #[derive(Deserialize)]

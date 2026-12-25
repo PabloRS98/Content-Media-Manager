@@ -22,6 +22,7 @@ pub fn router() -> Router<AppState> {
             "/bienvenida",
             get(home::bienvenida_get).post(home::bienvenida_post),
         )
+        .route("/bienvenida/omitir", post(home::bienvenida_omitir))
         .route("/paleta", get(home::paleta))
         .route("/tengo-tiempo", get(home::tengo_tiempo))
         .route("/sugerencia", get(home::sugerencia))
@@ -125,6 +126,7 @@ pub fn router() -> Router<AppState> {
         .route("/ajustes", get(accounts::ajustes_get))
         .route("/cuentas/ajustes", get(accounts::ajustes_get))
         .route("/ajustes/perfil", post(accounts::ajustes_perfil))
+        .route("/ajustes/medios", post(accounts::ajustes_medios))
         .route("/ajustes/tema", post(accounts::ajustes_tema))
         .route("/ajustes/claves", post(accounts::ajustes_claves))
         .route(

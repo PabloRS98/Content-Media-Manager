@@ -1,6 +1,6 @@
 use crate::db::{read_meta, write_meta};
 use crate::error::{McError, Result};
-use crate::models::{EscalaNota, Usuario};
+use crate::models::{EscalaNota, MediaType, Usuario};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use chrono::Utc;
 use hmac::{Hmac, Mac};
@@ -131,6 +131,9 @@ pub fn verify_session(token: &str, secret: &str) -> Option<SessionClaims> {
 pub fn row_to_usuario(row: &rusqlite::Row<'_>) -> rusqlite::Result<Usuario> {
     let pw: Option<String> = row.get(2)?;
     let escala_s: String = row.get(5).unwrap_or_else(|_| "stars_5".to_string());
+    let enabled_raw: Option<String> = row.get(12).ok().flatten();
+    let onboarding_done = row.get::<_, i64>(13).unwrap_or(0) != 0;
+    let colors_raw: Option<String> = row.get(14).ok().flatten();
     Ok(Usuario {
         id: row.get(0)?,
         nombre: row.get(1)?,
@@ -144,11 +147,14 @@ pub fn row_to_usuario(row: &rusqlite::Row<'_>) -> rusqlite::Result<Usuario> {
         anti_spoiler_episodios: row.get::<_, i64>(8).unwrap_or(1) != 0,
         webhook_token: row.get(9).ok().flatten(),
         telegram_chat_id: row.get(10).ok().flatten(),
+        enabled_media_types: MediaType::parse_enabled_list(enabled_raw.as_deref()),
+        onboarding_done,
+        category_colors: MediaType::parse_category_colors(colors_raw.as_deref()),
         created_at: row.get(11).unwrap_or_default(),
     })
 }
 
-pub const USUARIO_SELECT: &str = "SELECT id, nombre, password_hash, sesion_version, idioma_preferido, escala_nota, tema, compartir_actividad_casa, anti_spoiler_episodios, webhook_token, telegram_chat_id, created_at FROM usuarios";
+pub const USUARIO_SELECT: &str = "SELECT id, nombre, password_hash, sesion_version, idioma_preferido, escala_nota, tema, compartir_actividad_casa, anti_spoiler_episodios, webhook_token, telegram_chat_id, created_at, enabled_media_types, onboarding_done, category_colors FROM usuarios";
 
 /// Devuelve el único usuario si hay exactamente 1 y no tiene contraseña.
 pub fn auto_single_user(conn: &Connection) -> Result<Option<Usuario>> {

@@ -1352,8 +1352,54 @@ pub fn person_profile(conn: &Connection, usuario_id: i64, name: &str) -> Result<
 }
 
 pub fn count_by_status(conn: &Connection, usuario_id: i64) -> Result<HashMap<String, i64>> {
+    count_by_status_for_types(conn, usuario_id, MediaType::ALL)
+}
+
+pub fn count_by_status_for_types(
+    conn: &Connection,
+    usuario_id: i64,
+    media_types: &[MediaType],
+) -> Result<HashMap<String, i64>> {
+    let mut map = HashMap::new();
+    if media_types.is_empty() || media_types.len() == MediaType::ALL.len() {
+        let mut stmt = conn.prepare(
+            "SELECT status, COUNT(*) FROM media_items WHERE usuario_id = ?1 GROUP BY status",
+        )?;
+        let rows = stmt.query_map(params![usuario_id], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+        })?;
+        for r in rows {
+            let (k, v) = r?;
+            map.insert(k, v);
+        }
+        return Ok(map);
+    }
+    let placeholders: Vec<String> = (0..media_types.len())
+        .map(|i| format!("?{}", i + 2))
+        .collect();
+    let sql = format!(
+        "SELECT status, COUNT(*) FROM media_items WHERE usuario_id = ?1 AND media_type IN ({}) GROUP BY status",
+        placeholders.join(",")
+    );
+    let mut bind_vals: Vec<SqlValue> = Vec::with_capacity(1 + media_types.len());
+    bind_vals.push(SqlValue::Integer(usuario_id));
+    for mt in media_types {
+        bind_vals.push(SqlValue::Text(mt.as_str().to_string()));
+    }
+    let mut stmt = conn.prepare(&sql)?;
+    let rows = stmt.query_map(rusqlite::params_from_iter(bind_vals), |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+    })?;
+    for r in rows {
+        let (k, v) = r?;
+        map.insert(k, v);
+    }
+    Ok(map)
+}
+
+pub fn count_by_media_type(conn: &Connection, usuario_id: i64) -> Result<HashMap<String, i64>> {
     let mut stmt = conn.prepare(
-        "SELECT status, COUNT(*) FROM media_items WHERE usuario_id = ?1 GROUP BY status",
+        "SELECT media_type, COUNT(*) FROM media_items WHERE usuario_id = ?1 GROUP BY media_type",
     )?;
     let rows = stmt.query_map(params![usuario_id], |r| {
         Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))

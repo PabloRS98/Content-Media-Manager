@@ -244,17 +244,66 @@ pub fn base_context(
         "escala_nota".to_string(),
         serde_json::Value::String(escala.to_string()),
     );
+    let all_media_types = serde_json::json!([
+        {"id": "libro", "label": "Libros", "singular": "Libro"},
+        {"id": "pelicula", "label": "Películas", "singular": "Película"},
+        {"id": "serie", "label": "Series", "singular": "Serie"},
+        {"id": "anime", "label": "Anime", "singular": "Anime"},
+        {"id": "manga", "label": "Manga", "singular": "Manga"},
+        {"id": "videojuego", "label": "Videojuegos", "singular": "Videojuego"},
+        {"id": "podcast", "label": "Podcasts", "singular": "Podcast"}
+    ]);
+    let enabled_ids: Vec<&str> = match user {
+        Some(u) if !u.enabled_media_types.is_empty() => {
+            u.enabled_media_types.iter().map(|m| m.as_str()).collect()
+        }
+        _ => MediaType::ALL.iter().map(|m| m.as_str()).collect(),
+    };
+    let filtered_media_types: Vec<serde_json::Value> = all_media_types
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|entry| {
+            entry
+                .get("id")
+                .and_then(|v| v.as_str())
+                .map(|id| enabled_ids.contains(&id))
+                .unwrap_or(true)
+        })
+        .collect();
+    map.insert("all_media_types".to_string(), all_media_types);
     map.insert(
         "media_types".to_string(),
-        serde_json::json!([
-            {"id": "libro", "label": "Libros", "singular": "Libro"},
-            {"id": "pelicula", "label": "Películas", "singular": "Película"},
-            {"id": "serie", "label": "Series", "singular": "Serie"},
-            {"id": "anime", "label": "Anime", "singular": "Anime"},
-            {"id": "manga", "label": "Manga", "singular": "Manga"},
-            {"id": "videojuego", "label": "Videojuegos", "singular": "Videojuego"},
-            {"id": "podcast", "label": "Podcasts", "singular": "Podcast"}
-        ]),
+        serde_json::Value::Array(filtered_media_types),
+    );
+    map.insert(
+        "enabled_media_ids".to_string(),
+        serde_json::json!(enabled_ids),
+    );
+
+    let mut cat_colors = serde_json::Map::new();
+    let mut cat_style = String::new();
+    for mt in MediaType::ALL {
+        let key = mt.as_str();
+        let custom = user.and_then(|u| u.category_colors.get(key));
+        let hex = custom
+            .map(|s| s.as_str())
+            .unwrap_or_else(|| mt.default_color_hex());
+        cat_colors.insert(key.to_string(), serde_json::Value::String(hex.to_string()));
+        if let Some(c) = custom {
+            if MediaType::is_valid_hex_color(c) {
+                cat_style.push_str(&format!("--c-{key}:{c};"));
+            }
+        }
+    }
+    map.insert(
+        "category_colors".to_string(),
+        serde_json::Value::Object(cat_colors),
+    );
+    map.insert(
+        "category_colors_style".to_string(),
+        serde_json::Value::String(cat_style),
     );
     map.insert(
         "all_statuses".to_string(),

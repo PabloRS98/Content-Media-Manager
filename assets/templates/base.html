@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es" data-theme="{{ active_theme }}">
+<html lang="es" data-theme="{{ active_theme }}"{% if category_colors_style %} style="{{ category_colors_style }}"{% endif %}>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -64,8 +64,8 @@
         <div class="mc-sidebar-foot">
             <div class="mc-row mc-between">
                 <div class="mc-popover">
-                    <button type="button" class="mc-btn mc-btn-sm" data-popover-trigger aria-expanded="false">Tema ▾</button>
-                    <div class="mc-popover-menu left" hidden>
+                    <button type="button" class="mc-btn mc-btn-sm" data-popover-trigger aria-expanded="false">Tema ▴</button>
+                    <div class="mc-popover-menu left up" hidden>
                         {% for t in themes %}
                         <button type="button" class="mc-popover-item" data-set-theme="{{ t.id }}">{{ t.label }}</button>
                         {% endfor %}

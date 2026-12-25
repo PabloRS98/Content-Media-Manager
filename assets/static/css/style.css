@@ -2068,6 +2068,61 @@ a.hsum:hover { border-color: var(--border-2); text-decoration: none; transform: 
 }
 .mc-popover-item:hover { background: var(--card-2); }
 .mc-popover-menu.left { right: auto; left: 0; }
+.mc-popover-menu.up { top: auto; bottom: calc(100% + 6px); }
+
+/* ---------- Onboarding y selector de medios visibles ---------- */
+.mc-onboard-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+}
+.mc-onboard-step {
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.mc-onboard-step strong { font-size: 0.94rem; }
+.mc-onboard-step p { margin: 0; font-size: 0.84rem; color: var(--text-3); line-height: 1.4; }
+.mc-media-picker {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+}
+.mc-media-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-soft);
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 500;
+    transition: border-color .15s, background .15s;
+}
+.mc-media-toggle:hover { border-color: var(--accent); background: var(--card-2); }
+.mc-media-toggle input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
+.mc-media-toggle .mc-muted { margin-left: auto; font-size: 0.78rem; }
+.mc-color-dot {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid var(--border-2);
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+    flex-shrink: 0;
+    overflow: hidden;
+}
+.mc-color-dot::-webkit-color-swatch-wrapper { padding: 0; }
+.mc-color-dot::-webkit-color-swatch { border: none; border-radius: 50%; }
+.mc-color-dot::-moz-color-swatch { border: none; border-radius: 50%; }
 
 /* ---------- Diálogos (<dialog>) ---------- */
 dialog.mc-dialog {
@@ -2532,6 +2587,11 @@ body.bulk-mode .mc-bulk-check { display: block; }
     .mc-detail-poster { max-width: 220px; }
     .mc-heatmap { grid-template-columns: repeat(26, minmax(0, 1fr)); }
     .mc-input, .mc-select, .mc-textarea { font-size: 16px; }
+    .mc-filter-bar details.mc-popover .mc-panel {
+        left: 0;
+        right: auto;
+        min-width: min(300px, calc(100vw - 28px));
+    }
     .mc-tabs {
         flex-wrap: nowrap;
         overflow-x: auto;

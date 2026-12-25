@@ -5,9 +5,12 @@
         <h1 class="mc-title">Ajustes</h1>
         <p class="mc-subtitle">Perfil, apariencia, claves API y conexión</p>
     </div>
-    <form method="post" action="/cuentas/salir">
-        <button type="submit" class="mc-btn mc-btn-sm">Cerrar sesión</button>
-    </form>
+    <div class="mc-row" style="gap:8px;">
+        <a href="/bienvenida" class="mc-btn mc-btn-sm">Guía rápida</a>
+        <form method="post" action="/cuentas/salir">
+            <button type="submit" class="mc-btn mc-btn-sm">Cerrar sesión</button>
+        </form>
+    </div>
 </div>
 
 <details class="mc-accordion" open>
@@ -43,6 +46,34 @@
             </div>
             <div class="mc-field" style="grid-column:1 / -1;">
                 <button type="submit" class="mc-btn mc-btn-primary" style="width:fit-content;">Guardar perfil</button>
+            </div>
+        </form>
+    </div>
+</details>
+
+<details class="mc-accordion" open>
+    <summary>
+        <span>Medios visibles en la app</span>
+        <span class="mc-acc-meta">{{ enabled_media_ids | length }} de {{ all_media_types | length }} activos</span>
+    </summary>
+    <div class="mc-accordion-body">
+        <p class="mc-muted" style="font-size:0.85rem;margin-top:0;">
+            Elige qué categorías aparecen en el menú lateral, el catálogo y las búsquedas. Desactivar una no borra ninguna obra.
+        </p>
+        <form method="post" action="/ajustes/medios">
+            <div class="mc-media-picker" style="margin-bottom:12px;">
+                {% for mt in all_media_types %}
+                <label class="mc-media-toggle" data-tipo="{{ mt.id }}">
+                    <input type="checkbox" name="media_{{ mt.id }}" value="1" {% if mt.id in enabled_media_ids %}checked{% endif %}>
+                    <input type="color" name="color_{{ mt.id }}" value="{{ category_colors[mt.id] }}" class="mc-color-dot" data-color-tipo="{{ mt.id }}" title="Color de {{ mt.label }}" aria-label="Color de {{ mt.label }}">
+                    <span>{{ mt.label }}</span>
+                </label>
+                {% endfor %}
+            </div>
+            <div class="mc-row">
+                <button type="submit" class="mc-btn mc-btn-primary mc-btn-sm">Guardar medios visibles</button>
+                <button type="button" class="mc-btn mc-btn-sm mc-btn-ghost" data-select-all-media>Activar todos</button>
+                <button type="submit" name="reset_colors" value="1" class="mc-btn mc-btn-sm mc-btn-ghost">Restaurar colores</button>
             </div>
         </form>
     </div>

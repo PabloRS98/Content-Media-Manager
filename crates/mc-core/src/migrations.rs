@@ -388,6 +388,14 @@ fn add_v2_columns(conn: &Connection) -> Result<()> {
     )?;
     add_column_if_missing(conn, "usuarios", "webhook_token", "VARCHAR(64)")?;
     add_column_if_missing(conn, "usuarios", "telegram_chat_id", "VARCHAR(64)")?;
+    add_column_if_missing(conn, "usuarios", "enabled_media_types", "TEXT")?;
+    add_column_if_missing(
+        conn,
+        "usuarios",
+        "onboarding_done",
+        "BOOLEAN NOT NULL DEFAULT 0",
+    )?;
+    add_column_if_missing(conn, "usuarios", "category_colors", "TEXT")?;
 
     // media_items (incluyendo columnas que podrían faltar en v1.0.0)
     add_column_if_missing(

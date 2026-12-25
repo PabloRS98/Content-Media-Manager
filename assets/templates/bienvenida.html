@@ -1,46 +1,97 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="mc-panel" style="max-width:620px;margin:28px auto;">
-    <p class="mc-eyebrow">Configuración rápida · 30 s</p>
-    <h1 class="mc-title" style="margin-bottom:8px;">Bienvenido a Media Catalog</h1>
-    <p class="mc-subtitle" style="margin-bottom:20px;">Todo es opcional y puedes cambiarlo después en Ajustes.</p>
+<div class="mc-panel" style="max-width:780px;margin:20px auto;">
+    <p class="mc-eyebrow">Guía rápida · 30 segundos</p>
+    <h1 class="mc-title" style="margin-bottom:6px;">Bienvenido a Media Catalog</h1>
+    <p class="mc-subtitle" style="margin-bottom:18px;">Un repaso rápido de cómo funciona lo básico y qué tipos de medios quieres tener visibles.</p>
 
-    <form method="post" action="/bienvenida">
-        <div class="mc-form-grid">
-            {% if not user %}
-            <div class="mc-field">
-                <label for="nombre">Tu nombre</label>
-                <input id="nombre" name="nombre" class="mc-input" placeholder="Ej. Pablo" required>
+    <section style="margin-bottom:22px;">
+        <h2 class="mc-eyebrow" style="margin:0 0 6px;">1 · Cómo funciona la app</h2>
+        <div class="mc-onboard-grid">
+            <div class="mc-onboard-step">
+                <strong>Buscar y añadir</strong>
+                <p>Usa <kbd>Ctrl+K</kbd> (o el botón <strong>+</strong> en móvil) para buscar en tu catálogo o añadir obras desde Internet sin necesidad de claves.</p>
             </div>
-            {% endif %}
-            <div class="mc-field">
-                <label for="idioma">Idioma preferido</label>
-                <select id="idioma" name="idioma" class="mc-select">
-                    <option value="es">Español</option>
-                    <option value="en">English</option>
-                    <option value="orig">Original</option>
-                </select>
+            <div class="mc-onboard-step">
+                <strong>Estados y progreso</strong>
+                <p>Marca episodios con <strong>+1</strong> desde Inicio, cambia estados desde el desplegable de cada ficha y usa <strong>Deshacer</strong> si te equivocas.</p>
             </div>
-            <div class="mc-field">
-                <label for="tema">Tema visual</label>
-                <select id="tema" name="tema" class="mc-select">
-                    {% for t in themes %}
-                    <option value="{{ t.id }}" {% if active_theme == t.id %}selected{% endif %}>{{ t.label }}</option>
-                    {% endfor %}
-                </select>
+            <div class="mc-onboard-step">
+                <strong>Organizar y recordar</strong>
+                <p>Agrupa en <strong>Listas</strong> y <strong>Sagas</strong>, revisa tu <strong>Diario</strong> y <strong>Calendario</strong>, y genera tu resumen <strong>Wrapped</strong> en PNG.</p>
             </div>
-            <div class="mc-field">
-                <label for="escala_nota">Escala de nota</label>
-                <select id="escala_nota" name="escala_nota" class="mc-select">
-                    <option value="stars_5">Estrellas (0–5)</option>
-                    <option value="ten_decimal">Decimal (0–10)</option>
-                    <option value="hundred">Puntos (0–100)</option>
-                </select>
+            <div class="mc-onboard-step">
+                <strong>Tuyo y sin servidor</strong>
+                <p>Tus datos viven en SQLite local. Las claves API de <strong>Ajustes</strong> son opcionales y solo sirven si quieres metadatos extra.</p>
             </div>
         </div>
-        <div class="mc-row" style="margin-top:20px;">
-            <button type="submit" name="accion" value="seguir" class="mc-btn mc-btn-primary">Empezar ahora</button>
+    </section>
+
+    <form method="post" action="/bienvenida">
+        <input type="hidden" name="medios_present" value="1">
+
+        <section style="margin-bottom:22px;">
+            <div class="mc-row mc-between" style="margin-bottom:8px;">
+                <h2 class="mc-eyebrow" style="margin:0;">2 · Elige qué medios quieres ver</h2>
+                <button type="button" class="mc-btn mc-btn-sm mc-btn-ghost" data-select-all-media>Activar todos</button>
+            </div>
+            <p class="mc-muted" style="font-size:0.84rem;margin:0 0 10px;">
+                Deja marcados solo los que uses para tener una interfaz más limpia. No se borra nada y puedes activar el resto cuando quieras en <strong>Ajustes</strong>.
+            </p>
+            <div class="mc-media-picker">
+                {% for mt in all_media_types %}
+                <label class="mc-media-toggle" data-tipo="{{ mt.id }}">
+                    <input type="checkbox" name="media_{{ mt.id }}" value="1" {% if mt.id in enabled_media_ids %}checked{% endif %}>
+                    <input type="color" name="color_{{ mt.id }}" value="{{ category_colors[mt.id] }}" class="mc-color-dot" data-color-tipo="{{ mt.id }}" title="Color de {{ mt.label }}" aria-label="Color de {{ mt.label }}">
+                    <span>{{ mt.label }}</span>
+                    {% if counts_by_type and counts_by_type[mt.id] %}
+                    <span class="mc-muted">{{ counts_by_type[mt.id] }}</span>
+                    {% endif %}
+                </label>
+                {% endfor %}
+            </div>
+        </section>
+
+        <section style="margin-bottom:20px;">
+            <h2 class="mc-eyebrow" style="margin:0 0 10px;">3 · Preferencias rápidas</h2>
+            <div class="mc-form-grid">
+                {% if not user %}
+                <div class="mc-field">
+                    <label for="nombre">Tu nombre</label>
+                    <input id="nombre" name="nombre" class="mc-input" placeholder="Ej. Pablo" required>
+                </div>
+                {% endif %}
+                <div class="mc-field">
+                    <label for="idioma">Idioma preferido</label>
+                    <select id="idioma" name="idioma" class="mc-select">
+                        <option value="es" {% if user and user.idioma_preferido == 'es' %}selected{% endif %}>Español</option>
+                        <option value="en" {% if user and user.idioma_preferido == 'en' %}selected{% endif %}>English</option>
+                        <option value="orig" {% if user and user.idioma_preferido == 'orig' %}selected{% endif %}>Original</option>
+                    </select>
+                </div>
+                <div class="mc-field">
+                    <label for="tema">Tema visual</label>
+                    <select id="tema" name="tema" class="mc-select">
+                        {% for t in themes %}
+                        <option value="{{ t.id }}" {% if active_theme == t.id %}selected{% endif %}>{{ t.label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mc-field">
+                    <label for="escala_nota">Escala de nota</label>
+                    <select id="escala_nota" name="escala_nota" class="mc-select">
+                        <option value="stars_5" {% if escala_nota == 'stars_5' %}selected{% endif %}>Estrellas (0–5)</option>
+                        <option value="ten_decimal" {% if escala_nota == 'ten_decimal' %}selected{% endif %}>Decimal (0–10)</option>
+                        <option value="hundred" {% if escala_nota == 'hundred' %}selected{% endif %}>Puntos (0–100)</option>
+                    </select>
+                </div>
+            </div>
+        </section>
+
+        <div class="mc-row">
+            <button type="submit" name="accion" value="seguir" class="mc-btn mc-btn-primary">Guardar y empezar</button>
             <button type="submit" name="accion" value="importar" class="mc-btn">Ir a importar datos</button>
+            <button type="submit" name="reset_colors" value="1" class="mc-btn mc-btn-ghost">Restaurar colores</button>
             <a href="/" class="mc-btn mc-btn-ghost">Saltar</a>
         </div>
     </form>

@@ -125,6 +125,98 @@ impl MediaType {
         }
     }
 
+    pub fn parse_enabled_list(raw: Option<&str>) -> Vec<MediaType> {
+        let Some(s) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+            return MediaType::ALL.to_vec();
+        };
+        let parsed: Vec<MediaType> = s
+            .split(',')
+            .filter_map(|part| MediaType::from_str(part.trim()).ok())
+            .collect();
+        if parsed.is_empty() {
+            return MediaType::ALL.to_vec();
+        }
+        MediaType::ALL
+            .iter()
+            .copied()
+            .filter(|mt| parsed.contains(mt))
+            .collect()
+    }
+
+    pub fn to_enabled_csv(types: &[MediaType]) -> Option<String> {
+        let ordered: Vec<MediaType> = MediaType::ALL
+            .iter()
+            .copied()
+            .filter(|mt| types.contains(mt))
+            .collect();
+        if ordered.is_empty() || ordered.len() == MediaType::ALL.len() {
+            None
+        } else {
+            Some(
+                ordered
+                    .iter()
+                    .map(|mt| mt.as_str())
+                    .collect::<Vec<_>>()
+                    .join(","),
+            )
+        }
+    }
+
+    pub fn default_color_hex(&self) -> &'static str {
+        match self {
+            MediaType::Libro => "#d6a24c",
+            MediaType::Pelicula => "#e0796b",
+            MediaType::Serie => "#6fb5b5",
+            MediaType::Anime => "#e38ba8",
+            MediaType::Manga => "#b49bd6",
+            MediaType::Videojuego => "#a8bd73",
+            MediaType::Podcast => "#c497c4",
+        }
+    }
+
+    pub fn is_valid_hex_color(s: &str) -> bool {
+        let bytes = s.as_bytes();
+        bytes.len() == 7 && bytes[0] == b'#' && bytes[1..].iter().all(|b| b.is_ascii_hexdigit())
+    }
+
+    pub fn parse_category_colors(raw: Option<&str>) -> std::collections::BTreeMap<String, String> {
+        let mut out = std::collections::BTreeMap::new();
+        let Some(s) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+            return out;
+        };
+        if let Ok(parsed) = serde_json::from_str::<std::collections::BTreeMap<String, String>>(s) {
+            for (k, v) in parsed {
+                let k_low = k.trim().to_lowercase();
+                let v_low = v.trim().to_lowercase();
+                if MediaType::from_str(&k_low).is_ok() && Self::is_valid_hex_color(&v_low) {
+                    out.insert(k_low, v_low);
+                }
+            }
+        }
+        out
+    }
+
+    pub fn serialize_category_colors(
+        map: &std::collections::BTreeMap<String, String>,
+    ) -> Option<String> {
+        let cleaned: std::collections::BTreeMap<String, String> = map
+            .iter()
+            .filter_map(|(k, v)| {
+                let mt = MediaType::from_str(k).ok()?;
+                let v_low = v.trim().to_lowercase();
+                if !Self::is_valid_hex_color(&v_low) || v_low == mt.default_color_hex() {
+                    return None;
+                }
+                Some((mt.as_str().to_string(), v_low))
+            })
+            .collect();
+        if cleaned.is_empty() {
+            None
+        } else {
+            serde_json::to_string(&cleaned).ok()
+        }
+    }
+
     pub fn estado_label(&self, status: MediaStatus) -> &'static str {
         self.etiquetas_estado()
             .iter()
@@ -389,6 +481,9 @@ pub struct Usuario {
     pub anti_spoiler_episodios: bool,
     pub webhook_token: Option<String>,
     pub telegram_chat_id: Option<String>,
+    pub enabled_media_types: Vec<MediaType>,
+    pub onboarding_done: bool,
+    pub category_colors: std::collections::BTreeMap<String, String>,
     pub created_at: String,
 }
 
