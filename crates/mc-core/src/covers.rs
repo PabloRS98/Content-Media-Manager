@@ -55,6 +55,11 @@ pub fn save_cover_bytes(data_dir: &Path, bytes: &[u8]) -> Result<String> {
 
     let img = image::load_from_memory_with_format(bytes, fmt)
         .map_err(|e| McError::Validation(format!("No se pudo decodificar la imagen: {e}")))?;
+    if img.width() < 20 || img.height() < 20 {
+        return Err(McError::Validation(
+            "Imagen demasiado pequeña (placeholder)".to_string(),
+        ));
+    }
     let resized = if img.width() > MAX_WIDTH {
         let new_h = ((img.height() as f64) * (MAX_WIDTH as f64 / img.width() as f64))
             .round()
@@ -103,5 +108,14 @@ mod tests {
     fn rejects_invalid_magic_bytes() {
         let tmp = tempfile::tempdir().unwrap();
         assert!(save_cover_bytes(tmp.path(), b"<html>not an image</html>").is_err());
+    }
+
+    #[test]
+    fn rejects_tiny_placeholder_image() {
+        let tmp = tempfile::tempdir().unwrap();
+        let img: ImageBuffer<Rgb<u8>, Vec<u8>> = ImageBuffer::from_fn(1, 1, |_, _| Rgb([0, 0, 0]));
+        let mut png_bytes = Cursor::new(Vec::new());
+        img.write_to(&mut png_bytes, ImageFormat::Png).unwrap();
+        assert!(save_cover_bytes(tmp.path(), png_bytes.get_ref()).is_err());
     }
 }

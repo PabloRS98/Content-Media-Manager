@@ -277,6 +277,65 @@ pub async fn catalogo_lote(
     resp
 }
 
+fn clean_book_query(title: &str) -> String {
+    let mut s = title.trim().to_string();
+    // Quitar sufijos tipo "(World of Warcraft, #9)" o "(Harry Potter #8)" al final
+    while let Some(end) = s.rfind(')') {
+        if end != s.len() - 1 {
+            break;
+        }
+        if let Some(start) = s.rfind('(') {
+            if start < end {
+                s = s[..start].trim().to_string();
+                continue;
+            }
+        }
+        break;
+    }
+    // Quitar sufijo " by <autor>" al final (importaciones de Goodreads)
+    if let Some(idx) = s.to_lowercase().rfind(" by ") {
+        if idx > 2 {
+            s = s[..idx].trim().to_string();
+        }
+    }
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn render_cover_job_banner(st: &crate::CoverJobState) -> String {
+    if st.running {
+        format!(
+            r#"<div id="mc-cover-job" class="mc-panel" style="border-color:var(--accent);margin-bottom:14px;" hx-get="/catalogo/completar-portadas/estado" hx-trigger="every 2s" hx-swap="outerHTML">
+                <div class="mc-row mc-between">
+                    <strong>Completando portadas… ({}/{})</strong>
+                    <span class="mc-muted" style="font-size:0.84rem;">URLs halladas: {} · WebP cacheadas: {}</span>
+                </div>
+            </div>"#,
+            st.processed, st.total, st.found_urls, st.cached_webp
+        )
+    } else if st.finished {
+        format!(
+            r#"<div id="mc-cover-job" class="mc-panel" style="border-color:var(--positive);margin-bottom:14px;">
+                <div class="mc-row mc-between">
+                    <span><strong>Portadas completadas.</strong> URLs halladas: {} · WebP cacheadas: {}</span>
+                    <a href="/catalogo" class="mc-btn mc-btn-sm mc-btn-primary">Recargar catálogo</a>
+                </div>
+            </div>"#,
+            st.found_urls, st.cached_webp
+        )
+    } else {
+        r#"<div id="mc-cover-job"></div>"#.to_string()
+    }
+}
+
+pub async fn completar_portadas_estado(State(state): State<AppState>) -> Response {
+    let snap = state
+        .cover_job
+        .read()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    axum::response::Html(render_cover_job_banner(&snap)).into_response()
+}
+
 pub async fn completar_portadas(
     State(state): State<AppState>,
     Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
@@ -285,39 +344,102 @@ pub async fn completar_portadas(
         Ok(u) => u,
         Err(resp) => return resp,
     };
+
+    // Evitar ejecuciones duplicadas en paralelo
+    {
+        if let Ok(g) = state.cover_job.read() {
+            if g.running {
+                return axum::response::Html(render_cover_job_banner(&g)).into_response();
+            }
+        }
+    }
+
     let uid = user.id;
     let data_dir = state.data_dir();
     let db = state.db.clone();
     let jobs = state.jobs.clone();
     let cfg = state.settings_snapshot();
+    let cover_job = state.cover_job.clone();
+
+    let no_url_count: usize = db
+        .with_conn(|c| {
+            Ok(c.query_row(
+                "SELECT COUNT(*) FROM media_items WHERE usuario_id = ?1 AND (cover_url IS NULL OR cover_url = '')",
+                rusqlite::params![uid],
+                |r| r.get::<_, i64>(0),
+            )?
+            .min(200) as usize)
+        })
+        .unwrap_or(0);
+    let missing_local_count: usize = db
+        .with_conn(|c| {
+            Ok(c.query_row(
+                "SELECT COUNT(*) FROM media_items WHERE usuario_id = ?1 AND (cover_local IS NULL OR cover_local = '') AND cover_url IS NOT NULL AND cover_url != ''",
+                rusqlite::params![uid],
+                |r| r.get::<_, i64>(0),
+            )?
+            .min(200) as usize)
+        })
+        .unwrap_or(0);
+
+    let initial = crate::CoverJobState {
+        running: true,
+        total: no_url_count + missing_local_count,
+        processed: 0,
+        found_urls: 0,
+        cached_webp: 0,
+        finished: false,
+    };
+    if let Ok(mut g) = cover_job.write() {
+        *g = initial.clone();
+    }
 
     tokio::spawn(async move {
         let timeout_dur = std::time::Duration::from_secs(7);
 
-        // Paso 1: hasta 30 ítems sin cover_url
-        let no_url: Vec<(i64, String, String, Option<i64>)> = db
+        // Paso 1: hasta 200 ítems sin cover_url
+        struct MissingCoverRow {
+            id: i64,
+            title: String,
+            mt_s: String,
+            creator: Option<String>,
+            isbn: Option<String>,
+        }
+        let no_url: Vec<MissingCoverRow> = db
             .with_conn(|c| {
                 let mut stmt = c.prepare(
-                    "SELECT id, title, media_type, year FROM media_items
+                    "SELECT id, title, media_type, creator, isbn FROM media_items
                      WHERE usuario_id = ?1 AND (cover_url IS NULL OR cover_url = '')
                      ORDER BY cover_checked_at IS NOT NULL, cover_checked_at ASC, id ASC
-                     LIMIT 30",
+                     LIMIT 200",
                 )?;
                 let rows = stmt.query_map(rusqlite::params![uid], |r| {
-                    Ok((
-                        r.get::<_, i64>(0)?,
-                        r.get::<_, String>(1)?,
-                        r.get::<_, String>(2)?,
-                        r.get::<_, Option<i64>>(3)?,
-                    ))
+                    Ok(MissingCoverRow {
+                        id: r.get(0)?,
+                        title: r.get(1)?,
+                        mt_s: r.get(2)?,
+                        creator: r.get(3)?,
+                        isbn: r.get(4)?,
+                    })
                 })?;
                 Ok(rows.filter_map(|x| x.ok()).collect())
             })
             .unwrap_or_default();
 
         let mut found_url_count = 0usize;
-        for (id, title, mt_s, _year) in no_url {
+        let mut ok_count = 0usize;
+        let mut processed = 0usize;
+
+        for MissingCoverRow {
+            id,
+            title,
+            mt_s,
+            creator,
+            isbn,
+        } in no_url
+        {
             let mt = MediaType::from_str(&mt_s).unwrap_or(MediaType::Pelicula);
+            let clean_title = clean_book_query(&title);
             let ext_ids = db
                 .with_conn(|c| get_external_ids(c, id))
                 .unwrap_or_default();
@@ -343,7 +465,7 @@ pub async fn completar_portadas(
                     )
                     .await
                     {
-                        if let Some(first) = res.into_iter().next() {
+                        if let Some(first) = res.into_iter().find(|r| r.cover_url.is_some()) {
                             found_cover = first.cover_url;
                             found_ext = Some(("tmdb", first.external_id));
                         }
@@ -357,7 +479,7 @@ pub async fn completar_portadas(
                     )
                     .await
                     {
-                        if let Some(first) = res.into_iter().next() {
+                        if let Some(first) = res.into_iter().find(|r| r.cover_url.is_some()) {
                             found_cover = first.cover_url;
                             found_ext = Some(("tvmaze", first.external_id));
                         }
@@ -366,42 +488,79 @@ pub async fn completar_portadas(
                 MediaType::Anime | MediaType::Manga => {
                     if let Ok(Ok(res)) = tokio::time::timeout(
                         timeout_dur,
-                        mc_core::providers::anilist::search(&title, mt, 1),
+                        mc_core::providers::anilist::search(&title, mt, 5),
                     )
                     .await
                     {
-                        if let Some(first) = res.into_iter().next() {
+                        if let Some(first) = res.into_iter().find(|r| r.cover_url.is_some()) {
                             found_cover = first.cover_url;
                             found_ext = Some(("anilist", first.external_id));
                         }
                     }
                 }
                 MediaType::Libro => {
-                    if let Ok(Ok(res)) = tokio::time::timeout(
-                        timeout_dur,
-                        mc_core::providers::googlebooks::search(
-                            &title,
-                            &cfg.google_books_api_key,
-                            1,
-                        ),
-                    )
-                    .await
-                    {
-                        if let Some(first) = res.into_iter().next() {
-                            found_cover = first.cover_url;
-                            found_ext = Some(("googlebooks", first.external_id));
+                    // 1. Probar ISBN directo en Open Library si existe
+                    if let Some(isbn_raw) = isbn.as_deref().filter(|s| !s.trim().is_empty()) {
+                        let clean_isbn: String = isbn_raw
+                            .chars()
+                            .filter(|c| c.is_ascii_alphanumeric())
+                            .collect();
+                        if !clean_isbn.is_empty() {
+                            if let Ok(Ok(Some(d))) = tokio::time::timeout(
+                                timeout_dur,
+                                mc_core::providers::openlibrary::fetch_by_isbn(&clean_isbn),
+                            )
+                            .await
+                            {
+                                if d.cover_url.is_some() {
+                                    found_cover = d.cover_url;
+                                    found_ext = Some(("openlibrary", d.external_id));
+                                }
+                            }
                         }
                     }
-                    if found_cover.is_none() {
+
+                    // 2. Consultas inteligentes: (título limpio + autor), luego solo título limpio
+                    let mut book_queries = Vec::new();
+                    if let Some(auth) = creator.as_deref().map(str::trim).filter(|s| !s.is_empty())
+                    {
+                        book_queries.push(format!("{clean_title} {auth}"));
+                    }
+                    if !clean_title.is_empty() {
+                        book_queries.push(clean_title.clone());
+                    }
+
+                    for bq in book_queries {
+                        if found_cover.is_some() {
+                            break;
+                        }
                         if let Ok(Ok(res)) = tokio::time::timeout(
                             timeout_dur,
-                            mc_core::providers::openlibrary::search(&title, 1),
+                            mc_core::providers::googlebooks::search(
+                                &bq,
+                                &cfg.google_books_api_key,
+                                5,
+                            ),
                         )
                         .await
                         {
-                            if let Some(first) = res.into_iter().next() {
+                            if let Some(first) = res.into_iter().find(|r| r.cover_url.is_some()) {
                                 found_cover = first.cover_url;
-                                found_ext = Some(("openlibrary", first.external_id));
+                                found_ext = Some(("googlebooks", first.external_id));
+                            }
+                        }
+                        if found_cover.is_none() {
+                            if let Ok(Ok(res)) = tokio::time::timeout(
+                                timeout_dur,
+                                mc_core::providers::openlibrary::search(&bq, 5),
+                            )
+                            .await
+                            {
+                                if let Some(first) = res.into_iter().find(|r| r.cover_url.is_some())
+                                {
+                                    found_cover = first.cover_url;
+                                    found_ext = Some(("openlibrary", first.external_id));
+                                }
                             }
                         }
                     }
@@ -413,20 +572,37 @@ pub async fn completar_portadas(
                     )
                     .await
                     {
-                        if let Some(first) = res.into_iter().next() {
+                        if let Some(first) = res.into_iter().find(|r| r.cover_url.is_some()) {
                             found_cover = first.cover_url;
                             found_ext = Some(("steam", first.external_id));
+                        }
+                    }
+                    if found_cover.is_none() && !cfg.rawg_api_key.is_empty() {
+                        if let Ok(Ok(res)) = tokio::time::timeout(
+                            timeout_dur,
+                            mc_core::providers::igdb_rawg::rawg_search(
+                                &title,
+                                &cfg.rawg_api_key,
+                                5,
+                            ),
+                        )
+                        .await
+                        {
+                            if let Some(first) = res.into_iter().find(|r| r.cover_url.is_some()) {
+                                found_cover = first.cover_url;
+                                found_ext = Some(("rawg", first.external_id));
+                            }
                         }
                     }
                 }
                 MediaType::Podcast => {
                     if let Ok(Ok(res)) = tokio::time::timeout(
                         timeout_dur,
-                        mc_core::providers::itunes_rss::search_itunes(&title, 1),
+                        mc_core::providers::itunes_rss::search_itunes(&title, 5),
                     )
                     .await
                     {
-                        if let Some(first) = res.into_iter().next() {
+                        if let Some(first) = res.into_iter().find(|r| r.cover_url.is_some()) {
                             found_cover = first.cover_url;
                             found_ext = Some(("itunes", first.external_id));
                         }
@@ -437,7 +613,7 @@ pub async fn completar_portadas(
             if found_cover.is_none() {
                 found_cover = tokio::time::timeout(
                     std::time::Duration::from_secs(5),
-                    mc_core::providers::wikipedia::find_cover(&title),
+                    mc_core::providers::wikipedia::find_cover(&clean_title),
                 )
                 .await
                 .ok()
@@ -449,6 +625,7 @@ pub async fn completar_portadas(
                 let local = mc_core::covers::download_and_cache_cover(&data_dir, &url)
                     .await
                     .ok();
+                let cached_here = local.is_some();
                 let _ = db.with_conn(|c| {
                     // Regla sagrada: nunca sobrescribir title ni borrar external_ids previos
                     c.execute(
@@ -465,6 +642,9 @@ pub async fn completar_portadas(
                     Ok(())
                 });
                 found_url_count += 1;
+                if cached_here {
+                    ok_count += 1;
+                }
             } else {
                 let _ = db.with_conn(|c| {
                     c.execute(
@@ -474,16 +654,22 @@ pub async fn completar_portadas(
                     Ok(())
                 });
             }
+            processed += 1;
+            if let Ok(mut g) = cover_job.write() {
+                g.processed = processed;
+                g.found_urls = found_url_count;
+                g.cached_webp = ok_count;
+            }
         }
 
-        // Paso 2: descargar/convertir a WebP hasta 50 ítems que ya tengan cover_url pero no cover_local
+        // Paso 2: descargar/convertir a WebP hasta 200 ítems que ya tengan cover_url pero no cover_local
         let missing: Vec<(i64, String)> = db
             .with_conn(|c| {
                 let mut stmt = c.prepare(
                     "SELECT id, cover_url FROM media_items
                      WHERE usuario_id = ?1 AND (cover_local IS NULL OR cover_local = '')
                        AND cover_url IS NOT NULL AND cover_url != ''
-                     LIMIT 50",
+                     LIMIT 200",
                 )?;
                 let rows = stmt.query_map(rusqlite::params![uid], |r| {
                     Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
@@ -492,7 +678,6 @@ pub async fn completar_portadas(
             })
             .unwrap_or_default();
 
-        let mut ok_count = 0usize;
         for (id, url) in missing {
             if let Ok(filename) = mc_core::covers::download_and_cache_cover(&data_dir, &url).await {
                 let _ = db.with_conn(|c| {
@@ -504,6 +689,19 @@ pub async fn completar_portadas(
                 });
                 ok_count += 1;
             }
+            processed += 1;
+            if let Ok(mut g) = cover_job.write() {
+                g.processed = processed;
+                g.found_urls = found_url_count;
+                g.cached_webp = ok_count;
+            }
+        }
+
+        if let Ok(mut g) = cover_job.write() {
+            g.running = false;
+            g.finished = true;
+            g.found_urls = found_url_count;
+            g.cached_webp = ok_count;
         }
         jobs.record(
             "completar_portadas",
@@ -512,15 +710,25 @@ pub async fn completar_portadas(
         );
     });
 
-    (
-        StatusCode::OK,
-        [(
-            "HX-Trigger",
-            hx_toast_header("Completando portadas en segundo plano…", "info", None),
-        )],
-        "Completando portadas en segundo plano…",
-    )
-        .into_response()
+    axum::response::Html(render_cover_job_banner(&initial)).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clean_book_query;
+
+    #[test]
+    fn cleans_goodreads_series_and_author_suffixes() {
+        assert_eq!(
+            clean_book_query("Thrall: Twilight of the Aspects (World of WarCraft, #9)"),
+            "Thrall: Twilight of the Aspects"
+        );
+        assert_eq!(
+            clean_book_query("Harry Potter and the Goblet of Fire by J. K. Rowling"),
+            "Harry Potter and the Goblet of Fire"
+        );
+        assert_eq!(clean_book_query("El camino"), "El camino");
+    }
 }
 
 pub async fn manual_get(

@@ -2,11 +2,29 @@ use crate::error::{McError, Result};
 use crate::net::default_http_client;
 use serde_json::Value;
 
+/// Codifica un título para la ruta REST de Wikipedia (espacios como `_`, nunca `+`).
+fn encode_wiki_title(title: &str) -> String {
+    let normalized = title.trim().replace(' ', "_");
+    let mut out = String::with_capacity(normalized.len());
+    for b in normalized.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char);
+            }
+            _ => {
+                out.push('%');
+                out.push_str(&format!("{b:02X}"));
+            }
+        }
+    }
+    out
+}
+
 /// Busca únicamente una URL de portada en Wikipedia ES/EN sin renombrar títulos.
 pub async fn find_cover(title: &str) -> Result<Option<String>> {
     let client = default_http_client()?;
+    let encoded = encode_wiki_title(title);
     for lang in ["es", "en"] {
-        let encoded = url::form_urlencoded::byte_serialize(title.as_bytes()).collect::<String>();
         let url = format!("https://{lang}.wikipedia.org/api/rest_v1/page/summary/{encoded}");
         let Ok(resp) = client.get(&url).send().await else {
             continue;

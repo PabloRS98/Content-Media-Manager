@@ -20,12 +20,14 @@
             <button type="button" class="mc-btn mc-btn-sm" data-popover-trigger aria-expanded="false">⋯</button>
             <div class="mc-popover-menu" hidden>
                 <button type="button" id="mc-bulk-toggle" class="mc-popover-item">Selección múltiple / Lote</button>
-                <button type="button" class="mc-popover-item" hx-post="/catalogo/completar-portadas" hx-swap="none">Completar portadas</button>
+                <button type="button" class="mc-popover-item" hx-post="/catalogo/completar-portadas" hx-target="#mc-cover-job" hx-swap="outerHTML">Completar portadas</button>
                 <a href="/manual" class="mc-popover-item">+ Crear obra a mano</a>
             </div>
         </div>
     </div>
 </div>
+
+<div id="mc-cover-job"></div>
 
 <!-- Pestañas de los 7 medios -->
 <div class="mc-tabs">

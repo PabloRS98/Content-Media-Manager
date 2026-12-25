@@ -35,6 +35,10 @@ pub fn router() -> Router<AppState> {
             "/catalogo/completar-portadas",
             post(catalog::completar_portadas),
         )
+        .route(
+            "/catalogo/completar-portadas/estado",
+            get(catalog::completar_portadas_estado),
+        )
         .route("/manual", get(catalog::manual_get))
         .route("/agregar", post(catalog::agregar_post))
         .route("/persona", get(catalog::persona))

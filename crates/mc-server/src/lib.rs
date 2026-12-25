@@ -19,6 +19,16 @@ use tracing::info;
 
 use crate::scheduler::JobStatusRegistry;
 
+#[derive(Debug, Clone, Default)]
+pub struct CoverJobState {
+    pub running: bool,
+    pub total: usize,
+    pub processed: usize,
+    pub found_urls: usize,
+    pub cached_webp: usize,
+    pub finished: bool,
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub db: Database,
@@ -30,6 +40,7 @@ pub struct AppState {
     pub login_limiter: Arc<RateLimiter>,
     pub jinja: Arc<Environment<'static>>,
     pub jobs: JobStatusRegistry,
+    pub cover_job: Arc<RwLock<CoverJobState>>,
 }
 
 impl AppState {
@@ -83,6 +94,7 @@ pub fn build_state(mut config: AppSettings, bootstrap: BootstrapConfig) -> Resul
         login_limiter: Arc::new(RateLimiter::default()),
         jinja,
         jobs: JobStatusRegistry::default(),
+        cover_job: Arc::new(RwLock::new(CoverJobState::default())),
     })
 }
 

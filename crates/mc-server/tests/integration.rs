@@ -910,3 +910,20 @@ async fn block5_onboarding_media_visibility_and_theme_popover_up() {
     let cat_reset = body_string(resp.into_body()).await;
     assert!(!cat_reset.contains("--c-pelicula:#22c55e;"));
 }
+
+#[tokio::test]
+async fn cover_job_status_endpoint_returns_container() {
+    let (_tmp, state) = temp_state(None);
+    let app = build_app(state).await;
+    let resp = app
+        .oneshot(
+            Request::get("/catalogo/completar-portadas/estado")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let html = body_string(resp.into_body()).await;
+    assert!(html.contains("mc-cover-job"));
+}
