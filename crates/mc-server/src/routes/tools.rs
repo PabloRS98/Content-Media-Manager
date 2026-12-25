@@ -13,9 +13,7 @@ use mc_core::imports::{
     import_letterboxd_zip, import_opml_podcasts, import_trakt_csv,
 };
 use mc_core::models::{ImportReport, MediaStatus, MediaType};
-use mc_core::repo::{
-    add_external_id, create_item, list_generos, list_usuarios, NewMediaItem,
-};
+use mc_core::repo::{add_external_id, create_item, list_generos, list_usuarios, NewMediaItem};
 use serde::Deserialize;
 use serde_json::json;
 use std::path::Path as FsPath;
@@ -264,7 +262,10 @@ pub async fn importar_steam_auto_sync(
         Ok(u) => u,
         Err(resp) => return resp,
     };
-    let on = matches!(form.enabled.as_deref(), Some("1") | Some("on") | Some("true"));
+    let on = matches!(
+        form.enabled.as_deref(),
+        Some("1") | Some("on") | Some("true")
+    );
     let _ = state
         .db
         .with_conn(|c| set_setting_kv(c, "STEAM_AUTO_SYNC", if on { "1" } else { "0" }));
@@ -293,7 +294,9 @@ pub async fn importar_post(
     }
 
     let report_res = if file_bytes.is_empty() {
-        Err(mc_core::McError::Validation("Sube un archivo válido".into()))
+        Err(mc_core::McError::Validation(
+            "Sube un archivo válido".into(),
+        ))
     } else {
         let uid = user.id;
         state.db.with_conn(|c| match source.as_str() {
@@ -318,7 +321,10 @@ pub async fn importar_post(
 
     let cfg = state.settings_snapshot();
     let mut ctx = base_context(Some(user), &all_users, "importar", "Importar y Exportar");
-    ctx.insert("steam_configured".into(), json!(!cfg.steam_api_key.is_empty() && !cfg.steam_id.is_empty()));
+    ctx.insert(
+        "steam_configured".into(),
+        json!(!cfg.steam_api_key.is_empty() && !cfg.steam_id.is_empty()),
+    );
     match report_res {
         Ok(rep) => {
             ctx.insert("report".into(), json!(rep));
@@ -365,7 +371,10 @@ pub async fn exportar_csv(
         Ok(u) => u,
         Err(resp) => return resp,
     };
-    match state.db.with_conn(|c| export_csv_utf8_bom(c, user.id, None)) {
+    match state
+        .db
+        .with_conn(|c| export_csv_utf8_bom(c, user.id, None))
+    {
         Ok(csv_body) => (
             StatusCode::OK,
             [
@@ -636,7 +645,9 @@ pub async fn download_backup(
         Ok(u) => u,
         Err(resp) => return resp,
     };
-    if !is_safe_basename(&filename) || (!filename.ends_with(".db") && !filename.ends_with(".sqlite")) {
+    if !is_safe_basename(&filename)
+        || (!filename.ends_with(".db") && !filename.ends_with(".sqlite"))
+    {
         return (StatusCode::BAD_REQUEST, "Archivo inválido").into_response();
     }
     let full = state.backups_dir().join(&filename);

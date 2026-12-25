@@ -36,7 +36,10 @@ pub fn parse_hltb_search_response(json: &Value) -> Option<HltbTimes> {
         main_hours: parse_hltb_hours(first.get("comp_main")),
         extra_hours: parse_hltb_hours(first.get("comp_plus")),
         completionist_hours: parse_hltb_hours(first.get("comp_100")),
-        game_name: first.get("game_name").and_then(|v| v.as_str()).map(String::from),
+        game_name: first
+            .get("game_name")
+            .and_then(|v| v.as_str())
+            .map(String::from),
     })
 }
 

@@ -44,8 +44,15 @@ pub fn apply_sync_delta(
     let mut updated = 0usize;
 
     for raw in &payload.items {
-        let title = raw.get("title").and_then(|v| v.as_str()).unwrap_or("").trim();
-        let mt_s = raw.get("media_type").and_then(|v| v.as_str()).unwrap_or("pelicula");
+        let title = raw
+            .get("title")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim();
+        let mt_s = raw
+            .get("media_type")
+            .and_then(|v| v.as_str())
+            .unwrap_or("pelicula");
         let incoming_ts = raw.get("updated_at").and_then(|v| v.as_str()).unwrap_or("");
         if title.is_empty() {
             continue;
@@ -62,7 +69,10 @@ pub fn apply_sync_delta(
         match existing {
             Some((id, local_ts)) => {
                 if incoming_ts > local_ts.as_str() {
-                    let status = raw.get("status").and_then(|v| v.as_str()).unwrap_or("pendiente");
+                    let status = raw
+                        .get("status")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("pendiente");
                     let r100 = raw.get("rating_100").and_then(|v| v.as_i64());
                     let r10 = r100.map(|r| (r as f64 / 10.0).round() as i64);
                     let notes = raw.get("notes").and_then(|v| v.as_str()).unwrap_or("");

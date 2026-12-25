@@ -139,7 +139,9 @@ pub async fn catalogo(
             page: 1,
             per_page,
         });
-    let total_pages = ((cat_page.total as f64) / (per_page as f64)).ceil().max(1.0) as usize;
+    let total_pages = ((cat_page.total as f64) / (per_page as f64))
+        .ceil()
+        .max(1.0) as usize;
     let all_generos = state.db.with_conn(list_generos).unwrap_or_default();
     let all_tags = state.db.with_conn(list_tags).unwrap_or_default();
     let all_listas = state
@@ -327,7 +329,12 @@ pub async fn completar_portadas(
                     let query = imdb_id.as_deref().unwrap_or(&title);
                     if let Ok(Ok(res)) = tokio::time::timeout(
                         timeout_dur,
-                        mc_core::providers::tmdb::search(query, mt, &cfg.tmdb_api_key, &cfg.tmdb_language),
+                        mc_core::providers::tmdb::search(
+                            query,
+                            mt,
+                            &cfg.tmdb_api_key,
+                            &cfg.tmdb_language,
+                        ),
                     )
                     .await
                     {
@@ -367,7 +374,11 @@ pub async fn completar_portadas(
                 MediaType::Libro => {
                     if let Ok(Ok(res)) = tokio::time::timeout(
                         timeout_dur,
-                        mc_core::providers::googlebooks::search(&title, &cfg.google_books_api_key, 1),
+                        mc_core::providers::googlebooks::search(
+                            &title,
+                            &cfg.google_books_api_key,
+                            1,
+                        ),
                     )
                     .await
                     {
@@ -654,7 +665,9 @@ pub async fn agregar_post(
             tokio::spawn(async move {
                 // 1. Descargar y cachear portada en WebP
                 if let Some(url) = cover_url_opt.filter(|u| !u.trim().is_empty()) {
-                    if let Ok(fname) = mc_core::covers::download_and_cache_cover(&data_dir, &url).await {
+                    if let Ok(fname) =
+                        mc_core::covers::download_and_cache_cover(&data_dir, &url).await
+                    {
                         let _ = db.with_conn(|c| {
                             c.execute(
                                 "UPDATE media_items SET cover_local = ?1, cover_checked_at = datetime('now') WHERE id = ?2 AND usuario_id = ?3",
@@ -669,11 +682,18 @@ pub async fn agregar_post(
                 let timeout_dur = std::time::Duration::from_secs(8);
                 match mt {
                     MediaType::Serie => {
-                        let det = if ext_src.as_deref() == Some("tmdb") && !cfg.tmdb_api_key.is_empty() {
-                            if let Some(tid) = ext_id.as_deref().and_then(|s| s.parse::<i64>().ok()) {
+                        let det = if ext_src.as_deref() == Some("tmdb")
+                            && !cfg.tmdb_api_key.is_empty()
+                        {
+                            if let Some(tid) = ext_id.as_deref().and_then(|s| s.parse::<i64>().ok())
+                            {
                                 tokio::time::timeout(
                                     timeout_dur,
-                                    mc_core::providers::tmdb::fetch_tv_details(tid, &cfg.tmdb_api_key, &cfg.tmdb_language),
+                                    mc_core::providers::tmdb::fetch_tv_details(
+                                        tid,
+                                        &cfg.tmdb_api_key,
+                                        &cfg.tmdb_language,
+                                    ),
                                 )
                                 .await
                                 .ok()
@@ -684,11 +704,14 @@ pub async fn agregar_post(
                             }
                         } else if ext_src.as_deref() == Some("tvmaze") {
                             if let Some(eid) = ext_id.as_deref() {
-                                tokio::time::timeout(timeout_dur, mc_core::providers::tvmaze::fetch_details(eid))
-                                    .await
-                                    .ok()
-                                    .and_then(|r| r.ok())
-                                    .flatten()
+                                tokio::time::timeout(
+                                    timeout_dur,
+                                    mc_core::providers::tvmaze::fetch_details(eid),
+                                )
+                                .await
+                                .ok()
+                                .and_then(|r| r.ok())
+                                .flatten()
                             } else {
                                 None
                             }
@@ -708,21 +731,28 @@ pub async fn agregar_post(
                     }
                     MediaType::Pelicula => {
                         if ext_src.as_deref() == Some("tmdb") && !cfg.tmdb_api_key.is_empty() {
-                            if let Some(tid) = ext_id.as_deref().and_then(|s| s.parse::<i64>().ok()) {
+                            if let Some(tid) = ext_id.as_deref().and_then(|s| s.parse::<i64>().ok())
+                            {
                                 if let Ok(Ok(Some(d))) = tokio::time::timeout(
                                     timeout_dur,
-                                    mc_core::providers::tmdb::fetch_movie_details(tid, &cfg.tmdb_api_key, &cfg.tmdb_language),
+                                    mc_core::providers::tmdb::fetch_movie_details(
+                                        tid,
+                                        &cfg.tmdb_api_key,
+                                        &cfg.tmdb_language,
+                                    ),
                                 )
                                 .await
                                 {
-                                    let _ = db.with_conn(|c| enrich_item(c, uid, item_id, &d, false));
+                                    let _ =
+                                        db.with_conn(|c| enrich_item(c, uid, item_id, &d, false));
                                 }
                             }
                         }
                     }
                     MediaType::Anime | MediaType::Manga => {
                         if ext_src.as_deref() == Some("anilist") {
-                            if let Some(aid) = ext_id.as_deref().and_then(|s| s.parse::<i64>().ok()) {
+                            if let Some(aid) = ext_id.as_deref().and_then(|s| s.parse::<i64>().ok())
+                            {
                                 if let Ok(Ok(Some(d))) = tokio::time::timeout(
                                     timeout_dur,
                                     mc_core::providers::anilist::fetch_details(aid, mt),
@@ -742,7 +772,10 @@ pub async fn agregar_post(
                         }
                     }
                     MediaType::Podcast => {
-                        if let Some(feed_url) = ext_id.as_deref().filter(|s| s.starts_with("http://") || s.starts_with("https://")) {
+                        if let Some(feed_url) = ext_id
+                            .as_deref()
+                            .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+                        {
                             if let Ok(Ok(pf)) = tokio::time::timeout(
                                 timeout_dur,
                                 mc_core::providers::itunes_rss::fetch_and_parse_feed(feed_url),
@@ -774,7 +807,13 @@ pub async fn agregar_post(
                                         hltb_extra = COALESCE(hltb_extra, ?2),
                                         hltb_100 = COALESCE(hltb_100, ?3)
                                      WHERE id = ?4 AND usuario_id = ?5",
-                                    rusqlite::params![hltb.main_hours, hltb.extra_hours, hltb.completionist_hours, item_id, uid],
+                                    rusqlite::params![
+                                        hltb.main_hours,
+                                        hltb.extra_hours,
+                                        hltb.completionist_hours,
+                                        item_id,
+                                        uid
+                                    ],
                                 )?;
                                 Ok(())
                             });
@@ -783,11 +822,15 @@ pub async fn agregar_post(
                             if let Some(rid) = ext_id.as_deref() {
                                 if let Ok(Ok(Some(d))) = tokio::time::timeout(
                                     timeout_dur,
-                                    mc_core::providers::igdb_rawg::rawg_fetch_details(rid, &cfg.rawg_api_key),
+                                    mc_core::providers::igdb_rawg::rawg_fetch_details(
+                                        rid,
+                                        &cfg.rawg_api_key,
+                                    ),
                                 )
                                 .await
                                 {
-                                    let _ = db.with_conn(|c| enrich_item(c, uid, item_id, &d, false));
+                                    let _ =
+                                        db.with_conn(|c| enrich_item(c, uid, item_id, &d, false));
                                 }
                             }
                         }
@@ -843,7 +886,12 @@ pub async fn persona(
         None
     };
 
-    let mut ctx = base_context(Some(user), &all_users, "catalogo", &format!("Persona: {nombre}"));
+    let mut ctx = base_context(
+        Some(user),
+        &all_users,
+        "catalogo",
+        &format!("Persona: {nombre}"),
+    );
     ctx.insert("nombre".into(), json!(nombre));
     ctx.insert("items".into(), json!(items));
     ctx.insert("total".into(), json!(total));

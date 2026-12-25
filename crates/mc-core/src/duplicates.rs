@@ -37,7 +37,10 @@ pub fn find_duplicates(conn: &Connection, usuario_id: i64) -> Result<Vec<Duplica
     // 1. Por título normalizado + media_type
     let mut by_key: HashMap<(String, String), Vec<&MediaItem>> = HashMap::new();
     for it in &items {
-        let key = (it.media_type.as_str().to_string(), normalize_title(&it.title));
+        let key = (
+            it.media_type.as_str().to_string(),
+            normalize_title(&it.title),
+        );
         if !key.1.is_empty() {
             by_key.entry(key).or_default().push(it);
         }
@@ -115,7 +118,9 @@ pub fn merge_items(
     merge_id: i64,
 ) -> Result<MediaItem> {
     if keep_id == merge_id {
-        return Err(McError::Validation("No puedes fusionar un ítem consigo mismo".into()));
+        return Err(McError::Validation(
+            "No puedes fusionar un ítem consigo mismo".into(),
+        ));
     }
     let keep = get_item_by_id(conn, usuario_id, keep_id)?
         .ok_or_else(|| McError::NotFound(format!("Ítem {keep_id}")))?;

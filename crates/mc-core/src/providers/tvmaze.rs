@@ -23,7 +23,11 @@ pub fn parse_search_json(json: &Value) -> Vec<ProviderSearchResult> {
         let Some(id) = show.get("id").and_then(|v| v.as_i64()) else {
             continue;
         };
-        let title = show.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let title = show
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
         if title.is_empty() {
             continue;
         }
@@ -72,7 +76,11 @@ pub fn parse_show_with_episodes_json(json: &Value) -> Option<ProviderDetails> {
         .and_then(|v| v.as_str())
         .filter(|s| !s.is_empty())
     {
-        extra_ids.push(("imdb".to_string(), imdb.to_string(), Some(format!("https://www.imdb.com/title/{imdb}/"))));
+        extra_ids.push((
+            "imdb".to_string(),
+            imdb.to_string(),
+            Some(format!("https://www.imdb.com/title/{imdb}/")),
+        ));
     }
     if let Some(tvdb) = json
         .get("externals")
@@ -82,12 +90,15 @@ pub fn parse_show_with_episodes_json(json: &Value) -> Option<ProviderDetails> {
         extra_ids.push(("tvdb".to_string(), tvdb.to_string(), None));
     }
 
-    let airing_status = json.get("status").and_then(|v| v.as_str()).map(|s| match s.to_lowercase().as_str() {
-        "running" => "airing".to_string(),
-        "ended" => "ended".to_string(),
-        "to be determined" | "in development" => "renewed".to_string(),
-        other => other.to_string(),
-    });
+    let airing_status =
+        json.get("status")
+            .and_then(|v| v.as_str())
+            .map(|s| match s.to_lowercase().as_str() {
+                "running" => "airing".to_string(),
+                "ended" => "ended".to_string(),
+                "to be determined" | "in development" => "renewed".to_string(),
+                other => other.to_string(),
+            });
 
     let mut episodes = Vec::new();
     if let Some(eps) = json
@@ -124,7 +135,11 @@ pub fn parse_show_with_episodes_json(json: &Value) -> Option<ProviderDetails> {
     let generos = json
         .get("genres")
         .and_then(|v| v.as_array())
-        .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
 
     Some(ProviderDetails {
@@ -132,15 +147,15 @@ pub fn parse_show_with_episodes_json(json: &Value) -> Option<ProviderDetails> {
         external_id: id.to_string(),
         media_type: Some(MediaType::Serie),
         title: json.get("name").and_then(|v| v.as_str()).map(String::from),
-        language: json.get("language").and_then(|v| v.as_str()).map(String::from),
+        language: json
+            .get("language")
+            .and_then(|v| v.as_str())
+            .map(String::from),
         year: json
             .get("premiered")
             .and_then(|v| v.as_str())
             .and_then(super::parse_partial_year),
-        overview: json
-            .get("summary")
-            .and_then(|v| v.as_str())
-            .map(strip_html),
+        overview: json.get("summary").and_then(|v| v.as_str()).map(strip_html),
         cover_url: json
             .get("image")
             .and_then(|i| i.get("original").or_else(|| i.get("medium")))
@@ -148,7 +163,10 @@ pub fn parse_show_with_episodes_json(json: &Value) -> Option<ProviderDetails> {
             .map(String::from),
         generos,
         runtime_minutes: json.get("averageRuntime").and_then(|v| v.as_i64()),
-        public_rating: json.get("rating").and_then(|r| r.get("average")).and_then(|v| v.as_f64()),
+        public_rating: json
+            .get("rating")
+            .and_then(|r| r.get("average"))
+            .and_then(|v| v.as_f64()),
         airing_status,
         extra_external_ids: extra_ids,
         episodes,
@@ -164,10 +182,10 @@ pub async fn search(query: &str) -> Result<Vec<ProviderSearchResult>> {
         .send()
         .await
         .map_err(|e| McError::Network(e.to_string()))?;
-    let json: Value = resp
-        .json()
-        .await
-        .map_err(|e| McError::Provider { provider: "tvmaze".into(), message: e.to_string() })?;
+    let json: Value = resp.json().await.map_err(|e| McError::Provider {
+        provider: "tvmaze".into(),
+        message: e.to_string(),
+    })?;
     Ok(parse_search_json(&json))
 }
 
@@ -182,10 +200,10 @@ pub async fn fetch_details(show_id: &str) -> Result<Option<ProviderDetails>> {
     if !resp.status().is_success() {
         return Ok(None);
     }
-    let json: Value = resp
-        .json()
-        .await
-        .map_err(|e| McError::Provider { provider: "tvmaze".into(), message: e.to_string() })?;
+    let json: Value = resp.json().await.map_err(|e| McError::Provider {
+        provider: "tvmaze".into(),
+        message: e.to_string(),
+    })?;
     Ok(parse_show_with_episodes_json(&json))
 }
 

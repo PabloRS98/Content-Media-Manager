@@ -32,26 +32,32 @@ pub fn build_jinja_env() -> Environment<'static> {
         Value::from_safe_string(safe)
     });
 
-    env.add_filter("format_rating", |rating_100: Option<i64>, escala: Option<String>| -> String {
-        let esc = escala
-            .as_deref()
-            .and_then(|s| EscalaNota::from_str(s).ok())
-            .unwrap_or(EscalaNota::Stars5);
-        format_rating(rating_100, esc)
-    });
+    env.add_filter(
+        "format_rating",
+        |rating_100: Option<i64>, escala: Option<String>| -> String {
+            let esc = escala
+                .as_deref()
+                .and_then(|s| EscalaNota::from_str(s).ok())
+                .unwrap_or(EscalaNota::Stars5);
+            format_rating(rating_100, esc)
+        },
+    );
 
-    env.add_filter("rating_display", |rating_100: Option<i64>, escala: Option<String>| -> String {
-        let esc = escala
-            .as_deref()
-            .and_then(|s| EscalaNota::from_str(s).ok())
-            .unwrap_or(EscalaNota::Stars5);
-        let s = format_rating(rating_100, esc);
-        if s.is_empty() {
-            "—".to_string()
-        } else {
-            s
-        }
-    });
+    env.add_filter(
+        "rating_display",
+        |rating_100: Option<i64>, escala: Option<String>| -> String {
+            let esc = escala
+                .as_deref()
+                .and_then(|s| EscalaNota::from_str(s).ok())
+                .unwrap_or(EscalaNota::Stars5);
+            let s = format_rating(rating_100, esc);
+            if s.is_empty() {
+                "—".to_string()
+            } else {
+                s
+            }
+        },
+    );
 
     env.add_filter("tipo_label", |mt: String| -> String {
         MediaType::from_str(&mt)
@@ -65,42 +71,53 @@ pub fn build_jinja_env() -> Environment<'static> {
             .unwrap_or(mt)
     });
 
-    env.add_filter("estado_label", |status: String, mt: Option<String>| -> String {
-        let Ok(st) = MediaStatus::from_str(&status) else {
-            return status;
-        };
-        if let Some(m) = mt.as_deref().and_then(|s| MediaType::from_str(s).ok()) {
-            m.estado_label(st).to_string()
-        } else {
-            st.label_es().to_string()
-        }
-    });
+    env.add_filter(
+        "estado_label",
+        |status: String, mt: Option<String>| -> String {
+            let Ok(st) = MediaStatus::from_str(&status) else {
+                return status;
+            };
+            if let Some(m) = mt.as_deref().and_then(|s| MediaType::from_str(s).ok()) {
+                m.estado_label(st).to_string()
+            } else {
+                st.label_es().to_string()
+            }
+        },
+    );
 
     env.add_filter("markdown", |text: Option<String>| -> Value {
         let html = render_markdown_safe(text.as_deref().unwrap_or(""));
         Value::from_safe_string(html)
     });
 
-    env.add_filter("cover_src", |local: Option<String>, url: Option<String>| -> String {
-        if let Some(l) = local.filter(|s| !s.trim().is_empty()) {
-            let fname = l.trim_start_matches("/covers/").trim_start_matches("covers/");
-            if fname.starts_with("http://") || fname.starts_with("https://") {
-                return fname.to_string();
+    env.add_filter(
+        "cover_src",
+        |local: Option<String>, url: Option<String>| -> String {
+            if let Some(l) = local.filter(|s| !s.trim().is_empty()) {
+                let fname = l
+                    .trim_start_matches("/covers/")
+                    .trim_start_matches("covers/");
+                if fname.starts_with("http://") || fname.starts_with("https://") {
+                    return fname.to_string();
+                }
+                return format!("/covers/{fname}");
             }
-            return format!("/covers/{fname}");
-        }
-        url.unwrap_or_default()
-    });
+            url.unwrap_or_default()
+        },
+    );
 
-    env.add_filter("truncate_chars", |text: Option<String>, max_len: usize| -> String {
-        let s = text.unwrap_or_default();
-        if s.chars().count() <= max_len {
-            return s;
-        }
-        let mut out: String = s.chars().take(max_len.saturating_sub(1)).collect();
-        out.push('…');
-        out
-    });
+    env.add_filter(
+        "truncate_chars",
+        |text: Option<String>, max_len: usize| -> String {
+            let s = text.unwrap_or_default();
+            if s.chars().count() <= max_len {
+                return s;
+            }
+            let mut out: String = s.chars().take(max_len.saturating_sub(1)).collect();
+            out.push('…');
+            out
+        },
+    );
 
     env.add_filter("hours_fmt", |mins: Option<i64>| -> String {
         let Some(m) = mins else {
@@ -217,16 +234,12 @@ pub fn base_context(
         "page_title".to_string(),
         serde_json::Value::String(page_title.to_string()),
     );
-    let theme = user
-        .map(|u| u.tema.as_str())
-        .unwrap_or("vintage-dark");
+    let theme = user.map(|u| u.tema.as_str()).unwrap_or("vintage-dark");
     map.insert(
         "active_theme".to_string(),
         serde_json::Value::String(theme.to_string()),
     );
-    let escala = user
-        .map(|u| u.escala_nota.as_str())
-        .unwrap_or("stars_5");
+    let escala = user.map(|u| u.escala_nota.as_str()).unwrap_or("stars_5");
     map.insert(
         "escala_nota".to_string(),
         serde_json::Value::String(escala.to_string()),

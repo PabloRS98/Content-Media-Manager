@@ -173,13 +173,22 @@ mod tests {
         let win = parse_release_json("2.0.0", &payload, "windows").unwrap();
         assert!(win.has_update);
         assert_eq!(win.latest_version, "2.1.0");
-        assert_eq!(win.download_url.as_deref(), Some("https://example.com/app.msi"));
+        assert_eq!(
+            win.download_url.as_deref(),
+            Some("https://example.com/app.msi")
+        );
 
         let mac = parse_release_json("2.1.0", &payload, "macos").unwrap();
         assert!(!mac.has_update);
-        assert_eq!(mac.download_url.as_deref(), Some("https://example.com/app.dmg"));
+        assert_eq!(
+            mac.download_url.as_deref(),
+            Some("https://example.com/app.dmg")
+        );
 
         let linux = parse_release_json("2.0.0", &payload, "linux").unwrap();
-        assert_eq!(linux.download_url.as_deref(), Some("https://example.com/app.deb"));
+        assert_eq!(
+            linux.download_url.as_deref(),
+            Some("https://example.com/app.deb")
+        );
     }
 }

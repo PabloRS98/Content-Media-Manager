@@ -1,22 +1,15 @@
-# Las dependencias van pinneadas, que está bien, pero sin nadie que las suba se
-# quedan congeladas. Esta app lo demostró: la primera pasada de pip-audit
-# encontró 19 vulnerabilidades conocidas en tres paquetes, dos de ellos en el
-# camino de cada petición HTTP (ver MC-X3).
-#
-# Agrupadas en un solo PR semanal a propósito: ocho dependencias sueltas serían
-# ocho PRs que nadie mira, y el CI ya construye la imagen, la levanta contra una
-# base vieja y comprueba las rutas, así que un grupo entero se valida de una
-# vez. Los saltos de versión mayor van aparte, porque esos sí hay que leerlos.
+# Dependencias de Cargo (Rust), GitHub Actions y la imagen base de Docker.
+# Agrupadas en un solo PR semanal para menores/parches: el CI ejecuta fmt,
+# clippy, tests y smoke test de Docker con migración v1->v2 sobre cada PR.
 version: 2
 
 updates:
-  - package-ecosystem: pip
+  - package-ecosystem: cargo
     directory: "/"
     schedule:
       interval: weekly
     open-pull-requests-limit: 3
     commit-message:
-      # Sin prefijos tipo Conventional Commits: no se usan en este repo.
       prefix: "Actualizar"
     groups:
       menores:
@@ -31,9 +24,7 @@ updates:
     commit-message:
       prefix: "Actualizar"
 
-  # La imagen base (python:3.12-slim) va fijada por digest en el Dockerfile
-  # [R3-B18]: sin esto el digest se queda congelado igual que lo estaban las
-  # dependencias, y nadie se entera de los parches de seguridad de Debian/Python.
+  # Imágenes base del Dockerfile (rust:1-bookworm y debian:bookworm-slim).
   - package-ecosystem: docker
     directory: "/"
     schedule:

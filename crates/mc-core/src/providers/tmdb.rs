@@ -48,17 +48,21 @@ pub async fn search(
         MediaType::Serie | MediaType::Anime => "search/tv",
         _ => "search/multi",
     };
-    let lang = if language.trim().is_empty() { "es-ES" } else { language.trim() };
+    let lang = if language.trim().is_empty() {
+        "es-ES"
+    } else {
+        language.trim()
+    };
     let client = default_http_client()?;
     let resp = auth_request(&client, &format!("{TMDB_BASE}/{endpoint}"), api_key)
         .query(&[("query", query), ("language", lang)])
         .send()
         .await
         .map_err(|e| McError::Network(e.to_string()))?;
-    let json: Value = resp
-        .json()
-        .await
-        .map_err(|e| McError::Provider { provider: "tmdb".into(), message: e.to_string() })?;
+    let json: Value = resp.json().await.map_err(|e| McError::Provider {
+        provider: "tmdb".into(),
+        message: e.to_string(),
+    })?;
 
     let mut out = Vec::new();
     if let Some(results) = json.get("results").and_then(|v| v.as_array()) {
@@ -102,7 +106,11 @@ pub async fn search(
                 original_title,
                 year: super::parse_partial_year(date_str),
                 creator: None,
-                overview: r.get("overview").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                overview: r
+                    .get("overview")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
                 cover_url,
                 public_rating: r.get("vote_average").and_then(|v| v.as_f64()),
                 extra_url: None,
@@ -121,20 +129,27 @@ pub async fn fetch_movie_details(
     if api_key.trim().is_empty() {
         return Err(McError::Validation("Falta TMDB_API_KEY".into()));
     }
-    let lang = if language.trim().is_empty() { "es-ES" } else { language.trim() };
+    let lang = if language.trim().is_empty() {
+        "es-ES"
+    } else {
+        language.trim()
+    };
     let client = default_http_client()?;
     let resp = auth_request(&client, &format!("{TMDB_BASE}/movie/{tmdb_id}"), api_key)
-        .query(&[("language", lang), ("append_to_response", "credits,external_ids")])
+        .query(&[
+            ("language", lang),
+            ("append_to_response", "credits,external_ids"),
+        ])
         .send()
         .await
         .map_err(|e| McError::Network(e.to_string()))?;
     if !resp.status().is_success() {
         return Ok(None);
     }
-    let j: Value = resp
-        .json()
-        .await
-        .map_err(|e| McError::Provider { provider: "tmdb".into(), message: e.to_string() })?;
+    let j: Value = resp.json().await.map_err(|e| McError::Provider {
+        provider: "tmdb".into(),
+        message: e.to_string(),
+    })?;
 
     let director = j
         .get("credits")
@@ -176,24 +191,48 @@ pub async fn fetch_movie_details(
         .and_then(|v| v.as_str())
         .filter(|s| !s.is_empty())
     {
-        extra_ids.push(("imdb".to_string(), imdb.to_string(), Some(format!("https://www.imdb.com/title/{imdb}/"))));
+        extra_ids.push((
+            "imdb".to_string(),
+            imdb.to_string(),
+            Some(format!("https://www.imdb.com/title/{imdb}/")),
+        ));
     }
-    let rel_date = j.get("release_date").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(String::from);
-    let saga = j.get("belongs_to_collection").and_then(|c| c.get("name")).and_then(|v| v.as_str()).map(String::from);
-    let coll_id = j.get("belongs_to_collection").and_then(|c| c.get("id")).and_then(|v| v.as_i64());
+    let rel_date = j
+        .get("release_date")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(String::from);
+    let saga = j
+        .get("belongs_to_collection")
+        .and_then(|c| c.get("name"))
+        .and_then(|v| v.as_str())
+        .map(String::from);
+    let coll_id = j
+        .get("belongs_to_collection")
+        .and_then(|c| c.get("id"))
+        .and_then(|v| v.as_i64());
 
     Ok(Some(ProviderDetails {
         source: "tmdb".to_string(),
         external_id: tmdb_id.to_string(),
         media_type: Some(MediaType::Pelicula),
         title: j.get("title").and_then(|v| v.as_str()).map(String::from),
-        original_title: j.get("original_title").and_then(|v| v.as_str()).map(String::from),
-        language: j.get("original_language").and_then(|v| v.as_str()).map(String::from),
+        original_title: j
+            .get("original_title")
+            .and_then(|v| v.as_str())
+            .map(String::from),
+        language: j
+            .get("original_language")
+            .and_then(|v| v.as_str())
+            .map(String::from),
         year: rel_date.as_deref().and_then(super::parse_partial_year),
         creator: director,
         overview: j.get("overview").and_then(|v| v.as_str()).map(String::from),
         cast,
-        cover_url: j.get("poster_path").and_then(|v| v.as_str()).map(|p| format!("{TMDB_IMG}{p}")),
+        cover_url: j
+            .get("poster_path")
+            .and_then(|v| v.as_str())
+            .map(|p| format!("{TMDB_IMG}{p}")),
         generos,
         runtime_minutes: j.get("runtime").and_then(|v| v.as_i64()),
         public_rating: j.get("vote_average").and_then(|v| v.as_f64()),
@@ -213,28 +252,38 @@ pub async fn fetch_tv_details(
     if api_key.trim().is_empty() {
         return Err(McError::Validation("Falta TMDB_API_KEY".into()));
     }
-    let lang = if language.trim().is_empty() { "es-ES" } else { language.trim() };
+    let lang = if language.trim().is_empty() {
+        "es-ES"
+    } else {
+        language.trim()
+    };
     let client = default_http_client()?;
     let resp = auth_request(&client, &format!("{TMDB_BASE}/tv/{tmdb_id}"), api_key)
-        .query(&[("language", lang), ("append_to_response", "credits,external_ids")])
+        .query(&[
+            ("language", lang),
+            ("append_to_response", "credits,external_ids"),
+        ])
         .send()
         .await
         .map_err(|e| McError::Network(e.to_string()))?;
     if !resp.status().is_success() {
         return Ok(None);
     }
-    let j: Value = resp
-        .json()
-        .await
-        .map_err(|e| McError::Provider { provider: "tmdb".into(), message: e.to_string() })?;
+    let j: Value = resp.json().await.map_err(|e| McError::Provider {
+        provider: "tmdb".into(),
+        message: e.to_string(),
+    })?;
 
-    let airing_status = j.get("status").and_then(|v| v.as_str()).map(|s| match s.to_lowercase().as_str() {
-        "returning series" => "airing".to_string(),
-        "ended" => "ended".to_string(),
-        "canceled" | "cancelled" => "cancelled".to_string(),
-        "in production" | "planned" => "renewed".to_string(),
-        other => other.to_string(),
-    });
+    let airing_status =
+        j.get("status")
+            .and_then(|v| v.as_str())
+            .map(|s| match s.to_lowercase().as_str() {
+                "returning series" => "airing".to_string(),
+                "ended" => "ended".to_string(),
+                "canceled" | "cancelled" => "cancelled".to_string(),
+                "in production" | "planned" => "renewed".to_string(),
+                other => other.to_string(),
+            });
     let mut episodes = Vec::new();
     if let Some(seasons) = j.get("seasons").and_then(|v| v.as_array()) {
         for s in seasons {
@@ -244,10 +293,14 @@ pub async fn fetch_tv_details(
             if sn < 0 {
                 continue;
             }
-            if let Ok(sr) = auth_request(&client, &format!("{TMDB_BASE}/tv/{tmdb_id}/season/{sn}"), api_key)
-                .query(&[("language", lang)])
-                .send()
-                .await
+            if let Ok(sr) = auth_request(
+                &client,
+                &format!("{TMDB_BASE}/tv/{tmdb_id}/season/{sn}"),
+                api_key,
+            )
+            .query(&[("language", lang)])
+            .send()
+            .await
             {
                 if let Ok(sj) = sr.json::<Value>().await {
                     if let Some(eps) = sj.get("episodes").and_then(|v| v.as_array()) {
@@ -259,8 +312,16 @@ pub async fn fetch_tv_details(
                                 season_number: sn,
                                 episode_number: en,
                                 name: ep.get("name").and_then(|v| v.as_str()).map(String::from),
-                                overview: ep.get("overview").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-                                air_date: ep.get("air_date").and_then(|v| v.as_str()).filter(|x| !x.is_empty()).map(String::from),
+                                overview: ep
+                                    .get("overview")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string(),
+                                air_date: ep
+                                    .get("air_date")
+                                    .and_then(|v| v.as_str())
+                                    .filter(|x| !x.is_empty())
+                                    .map(String::from),
                                 runtime_minutes: ep.get("runtime").and_then(|v| v.as_i64()),
                                 audio_url: None,
                             });
@@ -277,33 +338,63 @@ pub async fn fetch_tv_details(
         .and_then(|v| v.as_str())
         .filter(|s| !s.is_empty())
     {
-        extra_ids.push(("imdb".to_string(), imdb.to_string(), Some(format!("https://www.imdb.com/title/{imdb}/"))));
+        extra_ids.push((
+            "imdb".to_string(),
+            imdb.to_string(),
+            Some(format!("https://www.imdb.com/title/{imdb}/")),
+        ));
     }
     let generos = j
         .get("genres")
         .and_then(|v| v.as_array())
-        .map(|a| a.iter().filter_map(|g| g.get("name").and_then(|x| x.as_str()).map(String::from)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|g| g.get("name").and_then(|x| x.as_str()).map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
     let creator = j
         .get("created_by")
         .and_then(|v| v.as_array())
-        .map(|a| a.iter().filter_map(|p| p.get("name").and_then(|x| x.as_str())).collect::<Vec<_>>().join(", "))
+        .map(|a| {
+            a.iter()
+                .filter_map(|p| p.get("name").and_then(|x| x.as_str()))
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
         .filter(|s| !s.is_empty());
-    let first_air = j.get("first_air_date").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(String::from);
+    let first_air = j
+        .get("first_air_date")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+        .map(String::from);
 
     Ok(Some(ProviderDetails {
         source: "tmdb".to_string(),
         external_id: tmdb_id.to_string(),
         media_type: Some(MediaType::Serie),
         title: j.get("name").and_then(|v| v.as_str()).map(String::from),
-        original_title: j.get("original_name").and_then(|v| v.as_str()).map(String::from),
-        language: j.get("original_language").and_then(|v| v.as_str()).map(String::from),
+        original_title: j
+            .get("original_name")
+            .and_then(|v| v.as_str())
+            .map(String::from),
+        language: j
+            .get("original_language")
+            .and_then(|v| v.as_str())
+            .map(String::from),
         year: first_air.as_deref().and_then(super::parse_partial_year),
         creator,
         overview: j.get("overview").and_then(|v| v.as_str()).map(String::from),
-        cover_url: j.get("poster_path").and_then(|v| v.as_str()).map(|p| format!("{TMDB_IMG}{p}")),
+        cover_url: j
+            .get("poster_path")
+            .and_then(|v| v.as_str())
+            .map(|p| format!("{TMDB_IMG}{p}")),
         generos,
-        runtime_minutes: j.get("episode_run_time").and_then(|v| v.as_array()).and_then(|a| a.first()).and_then(|v| v.as_i64()),
+        runtime_minutes: j
+            .get("episode_run_time")
+            .and_then(|v| v.as_array())
+            .and_then(|a| a.first())
+            .and_then(|v| v.as_i64()),
         public_rating: j.get("vote_average").and_then(|v| v.as_f64()),
         airing_status,
         release_date: first_air,
@@ -314,20 +405,32 @@ pub async fn fetch_tv_details(
 }
 
 /// Galería de pósters alternativos desde `/images`.
-pub async fn fetch_posters(tmdb_id: i64, media_type: MediaType, api_key: &str) -> Result<Vec<String>> {
+pub async fn fetch_posters(
+    tmdb_id: i64,
+    media_type: MediaType,
+    api_key: &str,
+) -> Result<Vec<String>> {
     if api_key.trim().is_empty() {
         return Err(McError::Validation("Falta TMDB_API_KEY".into()));
     }
-    let kind = if media_type == MediaType::Pelicula { "movie" } else { "tv" };
+    let kind = if media_type == MediaType::Pelicula {
+        "movie"
+    } else {
+        "tv"
+    };
     let client = default_http_client()?;
-    let resp = auth_request(&client, &format!("{TMDB_BASE}/{kind}/{tmdb_id}/images"), api_key)
-        .send()
-        .await
-        .map_err(|e| McError::Network(e.to_string()))?;
-    let j: Value = resp
-        .json()
-        .await
-        .map_err(|e| McError::Provider { provider: "tmdb".into(), message: e.to_string() })?;
+    let resp = auth_request(
+        &client,
+        &format!("{TMDB_BASE}/{kind}/{tmdb_id}/images"),
+        api_key,
+    )
+    .send()
+    .await
+    .map_err(|e| McError::Network(e.to_string()))?;
+    let j: Value = resp.json().await.map_err(|e| McError::Provider {
+        provider: "tmdb".into(),
+        message: e.to_string(),
+    })?;
     let urls = j
         .get("posters")
         .and_then(|v| v.as_array())

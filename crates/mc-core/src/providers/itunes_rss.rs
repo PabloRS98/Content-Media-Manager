@@ -30,7 +30,10 @@ fn parse_itunes_duration(raw: &str) -> Option<i64> {
         return None;
     }
     if s.contains(':') {
-        let parts: Vec<i64> = s.split(':').filter_map(|p| p.trim().parse::<i64>().ok()).collect();
+        let parts: Vec<i64> = s
+            .split(':')
+            .filter_map(|p| p.trim().parse::<i64>().ok())
+            .collect();
         let secs = match parts.as_slice() {
             [h, m, sec] => h * 3600 + m * 60 + sec,
             [m, sec] => m * 60 + sec,
@@ -109,7 +112,8 @@ pub fn parse_feed_xml(xml: &str) -> Result<ParsedFeed> {
                 } else if !in_item && name == "itunes:image" {
                     for attr in e.attributes().flatten() {
                         if attr.key.as_ref() == b"href" {
-                            feed.cover_url = Some(attr.unescape_value().unwrap_or_default().to_string());
+                            feed.cover_url =
+                                Some(attr.unescape_value().unwrap_or_default().to_string());
                         }
                     }
                 }
@@ -137,7 +141,8 @@ pub fn parse_feed_xml(xml: &str) -> Result<ParsedFeed> {
                 } else if !in_item && name == "itunes:image" {
                     for attr in e.attributes().flatten() {
                         if attr.key.as_ref() == b"href" {
-                            feed.cover_url = Some(attr.unescape_value().unwrap_or_default().to_string());
+                            feed.cover_url =
+                                Some(attr.unescape_value().unwrap_or_default().to_string());
                         }
                     }
                 }
@@ -150,7 +155,8 @@ pub fn parse_feed_xml(xml: &str) -> Result<ParsedFeed> {
                 if in_item {
                     match current_tag.as_str() {
                         "title" => cur_title.push_str(&txt),
-                        "description" | "itunes:summary" | "summary" | "content" | "content:encoded"
+                        "description" | "itunes:summary" | "summary" | "content"
+                        | "content:encoded"
                             if cur_desc.is_empty() || txt.len() > cur_desc.len() =>
                         {
                             cur_desc = txt;
@@ -180,7 +186,10 @@ pub fn parse_feed_xml(xml: &str) -> Result<ParsedFeed> {
                         "itunes:author" | "author" | "name" if feed.author.is_none() => {
                             feed.author = Some(txt)
                         }
-                        "url" if feed.cover_url.is_none() && (txt.starts_with("http://") || txt.starts_with("https://")) => {
+                        "url"
+                            if feed.cover_url.is_none()
+                                && (txt.starts_with("http://") || txt.starts_with("https://")) =>
+                        {
                             feed.cover_url = Some(txt);
                         }
                         _ => {}
@@ -192,7 +201,8 @@ pub fn parse_feed_xml(xml: &str) -> Result<ParsedFeed> {
                 if in_item {
                     match current_tag.as_str() {
                         "title" => cur_title.push_str(&txt),
-                        "description" | "itunes:summary" | "summary" | "content" | "content:encoded"
+                        "description" | "itunes:summary" | "summary" | "content"
+                        | "content:encoded"
                             if cur_desc.is_empty() || txt.len() > cur_desc.len() =>
                         {
                             cur_desc = txt;
@@ -279,25 +289,47 @@ pub fn generate_opml(feeds: &[OpmlFeed]) -> Result<String> {
     let mut writer = Writer::new_with_indent(Cursor::new(Vec::new()), b' ', 2);
     let mut opml = BytesStart::new("opml");
     opml.push_attribute(("version", "2.0"));
-    writer.write_event(Event::Start(opml)).map_err(|e| McError::Internal(e.to_string()))?;
+    writer
+        .write_event(Event::Start(opml))
+        .map_err(|e| McError::Internal(e.to_string()))?;
 
-    writer.write_event(Event::Start(BytesStart::new("head"))).map_err(|e| McError::Internal(e.to_string()))?;
-    writer.write_event(Event::Start(BytesStart::new("title"))).map_err(|e| McError::Internal(e.to_string()))?;
-    writer.write_event(Event::Text(quick_xml::events::BytesText::new("Media Catalog Podcasts"))).map_err(|e| McError::Internal(e.to_string()))?;
-    writer.write_event(Event::End(BytesEnd::new("title"))).map_err(|e| McError::Internal(e.to_string()))?;
-    writer.write_event(Event::End(BytesEnd::new("head"))).map_err(|e| McError::Internal(e.to_string()))?;
+    writer
+        .write_event(Event::Start(BytesStart::new("head")))
+        .map_err(|e| McError::Internal(e.to_string()))?;
+    writer
+        .write_event(Event::Start(BytesStart::new("title")))
+        .map_err(|e| McError::Internal(e.to_string()))?;
+    writer
+        .write_event(Event::Text(quick_xml::events::BytesText::new(
+            "Media Catalog Podcasts",
+        )))
+        .map_err(|e| McError::Internal(e.to_string()))?;
+    writer
+        .write_event(Event::End(BytesEnd::new("title")))
+        .map_err(|e| McError::Internal(e.to_string()))?;
+    writer
+        .write_event(Event::End(BytesEnd::new("head")))
+        .map_err(|e| McError::Internal(e.to_string()))?;
 
-    writer.write_event(Event::Start(BytesStart::new("body"))).map_err(|e| McError::Internal(e.to_string()))?;
+    writer
+        .write_event(Event::Start(BytesStart::new("body")))
+        .map_err(|e| McError::Internal(e.to_string()))?;
     for f in feeds {
         let mut outline = BytesStart::new("outline");
         outline.push_attribute(("type", "rss"));
         outline.push_attribute(("text", f.title.as_str()));
         outline.push_attribute(("title", f.title.as_str()));
         outline.push_attribute(("xmlUrl", f.xml_url.as_str()));
-        writer.write_event(Event::Empty(outline)).map_err(|e| McError::Internal(e.to_string()))?;
+        writer
+            .write_event(Event::Empty(outline))
+            .map_err(|e| McError::Internal(e.to_string()))?;
     }
-    writer.write_event(Event::End(BytesEnd::new("body"))).map_err(|e| McError::Internal(e.to_string()))?;
-    writer.write_event(Event::End(BytesEnd::new("opml"))).map_err(|e| McError::Internal(e.to_string()))?;
+    writer
+        .write_event(Event::End(BytesEnd::new("body")))
+        .map_err(|e| McError::Internal(e.to_string()))?;
+    writer
+        .write_event(Event::End(BytesEnd::new("opml")))
+        .map_err(|e| McError::Internal(e.to_string()))?;
 
     Ok(String::from_utf8_lossy(&writer.into_inner().into_inner()).to_string())
 }
@@ -314,15 +346,23 @@ pub async fn search_itunes(query: &str, limit: usize) -> Result<Vec<ProviderSear
         .send()
         .await
         .map_err(|e| McError::Network(e.to_string()))?;
-    let json: Value = resp
-        .json()
-        .await
-        .map_err(|e| McError::Provider { provider: "itunes".into(), message: e.to_string() })?;
+    let json: Value = resp.json().await.map_err(|e| McError::Provider {
+        provider: "itunes".into(),
+        message: e.to_string(),
+    })?;
     let mut out = Vec::new();
     if let Some(arr) = json.get("results").and_then(|v| v.as_array()) {
         for r in arr {
-            let id = r.get("collectionId").and_then(|v| v.as_i64()).map(|n| n.to_string()).unwrap_or_default();
-            let title = r.get("collectionName").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let id = r
+                .get("collectionId")
+                .and_then(|v| v.as_i64())
+                .map(|n| n.to_string())
+                .unwrap_or_default();
+            let title = r
+                .get("collectionName")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             if id.is_empty() || title.is_empty() {
                 continue;
             }
@@ -332,10 +372,20 @@ pub async fn search_itunes(query: &str, limit: usize) -> Result<Vec<ProviderSear
                 media_type: Some(MediaType::Podcast),
                 title,
                 original_title: None,
-                year: r.get("releaseDate").and_then(|v| v.as_str()).and_then(super::parse_partial_year),
-                creator: r.get("artistName").and_then(|v| v.as_str()).map(String::from),
+                year: r
+                    .get("releaseDate")
+                    .and_then(|v| v.as_str())
+                    .and_then(super::parse_partial_year),
+                creator: r
+                    .get("artistName")
+                    .and_then(|v| v.as_str())
+                    .map(String::from),
                 overview: String::new(),
-                cover_url: r.get("artworkUrl600").or_else(|| r.get("artworkUrl100")).and_then(|v| v.as_str()).map(String::from),
+                cover_url: r
+                    .get("artworkUrl600")
+                    .or_else(|| r.get("artworkUrl100"))
+                    .and_then(|v| v.as_str())
+                    .map(String::from),
                 public_rating: None,
                 extra_url: r.get("feedUrl").and_then(|v| v.as_str()).map(String::from),
                 extra_json: None,
@@ -378,7 +428,10 @@ mod tests {
         let feed = parse_feed_xml(&xml).unwrap();
         assert_eq!(feed.title, "Mi Podcast");
         assert_eq!(feed.episodes.len(), 75);
-        assert_eq!(feed.episodes[0].audio_url.as_deref(), Some("https://cdn.example.com/ep1.mp3"));
+        assert_eq!(
+            feed.episodes[0].audio_url.as_deref(),
+            Some("https://cdn.example.com/ep1.mp3")
+        );
         assert_eq!(feed.episodes[74].overview, "Sinopsis episodio 75");
         assert_eq!(feed.episodes[0].runtime_minutes, Some(43));
     }
@@ -398,15 +451,24 @@ mod tests {
         let feed = parse_feed_xml(xml).unwrap();
         assert_eq!(feed.title, "Atom Pod");
         assert_eq!(feed.episodes.len(), 1);
-        assert_eq!(feed.episodes[0].audio_url.as_deref(), Some("https://cdn.example.com/atom1.mp3"));
+        assert_eq!(
+            feed.episodes[0].audio_url.as_deref(),
+            Some("https://cdn.example.com/atom1.mp3")
+        );
         assert_eq!(feed.episodes[0].air_date.as_deref(), Some("2025-02-10"));
     }
 
     #[test]
     fn opml_roundtrip() {
         let feeds = vec![
-            OpmlFeed { title: "Pod A".into(), xml_url: "https://a.example/feed.xml".into() },
-            OpmlFeed { title: "Pod B".into(), xml_url: "https://b.example/rss".into() },
+            OpmlFeed {
+                title: "Pod A".into(),
+                xml_url: "https://a.example/feed.xml".into(),
+            },
+            OpmlFeed {
+                title: "Pod B".into(),
+                xml_url: "https://b.example/rss".into(),
+            },
         ];
         let xml = generate_opml(&feeds).unwrap();
         let parsed = parse_opml(&xml).unwrap();

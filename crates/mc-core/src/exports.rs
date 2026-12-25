@@ -174,7 +174,9 @@ pub fn export_csv_utf8_bom(
             it.status.as_str().to_string(),
             it.priority.as_str().to_string(),
             it.rating_100.map(|r| r.to_string()).unwrap_or_default(),
-            it.public_rating.map(|r| format!("{r:.1}")).unwrap_or_default(),
+            it.public_rating
+                .map(|r| format!("{r:.1}"))
+                .unwrap_or_default(),
             if it.is_favorite { "1" } else { "0" }.to_string(),
             it.generos.join(", "),
             it.tags.join(", "),

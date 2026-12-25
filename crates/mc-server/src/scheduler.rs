@@ -96,8 +96,11 @@ pub fn spawn_scheduler(state: AppState) -> Vec<JoinHandle<()>> {
                                 .file_name()
                                 .map(|n| n.to_string_lossy().to_string())
                                 .unwrap_or_default();
-                            st.jobs
-                                .record("backup_diario", "ok", &format!("Backup creado: {name}"));
+                            st.jobs.record(
+                                "backup_diario",
+                                "ok",
+                                &format!("Backup creado: {name}"),
+                            );
                             info!("Backup diario creado: {}", p.display());
                         }
                         Err(e) => {
@@ -143,11 +146,8 @@ pub fn spawn_scheduler(state: AppState) -> Vec<JoinHandle<()>> {
                 }
                 let cfg = st.settings_snapshot();
                 if cfg.steam_api_key.is_empty() || cfg.steam_id.is_empty() {
-                    st.jobs.record(
-                        "sync_steam",
-                        "omitido",
-                        "Falta STEAM_API_KEY o STEAM_ID",
-                    );
+                    st.jobs
+                        .record("sync_steam", "omitido", "Falta STEAM_API_KEY o STEAM_ID");
                     continue;
                 }
                 let users = st
@@ -258,9 +258,9 @@ async fn refresh_following_once(state: &AppState) -> String {
                         })
                         .or_else(|| {
                             ext_ids.iter().find_map(|e| {
-                                e.url
-                                    .clone()
-                                    .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+                                e.url.clone().filter(|u| {
+                                    u.starts_with("http://") || u.starts_with("https://")
+                                })
                             })
                         });
                     if let Some(url) = feed_url {

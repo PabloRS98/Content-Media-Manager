@@ -5,11 +5,11 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/PabloRS98/Content-Media-Manager)](https://github.com/PabloRS98/Content-Media-Manager/releases/latest)
 
-A self-hosted catalog for books, movies, series, video games and podcasts —
-track what you're watching/reading/playing, what's next, and what's still on
-your wishlist. One account per person in the house, each with its own catalog.
-Runs as one small Docker container against a local SQLite file. No cloud, no
-paid API required.
+A local-first, self-hosted catalog written in **Rust** for books, movies,
+series, anime, manga, video games, and podcasts — with zero cloud dependency,
+zero paid APIs, and **automatic v1 → v2 SQLite migration**. Runs both as a
+hardened **Docker container** and as native **desktop installers** (Windows,
+Linux, macOS) powered by **Tauri v2**.
 
 ![Home](docs/screenshots/home.png)
 
@@ -27,140 +27,96 @@ paid API required.
 
 </details>
 
-## Features
+## What's new in v2.0
 
-- **One catalog, five media types**: books, movies, series, video games, podcasts.
-- **Search & autocomplete** while adding items, backed by free metadata APIs
-  (see [Configuration](#configuration) — every source is optional).
-- **Status tracking**: wishlist → pending → in progress → completed / abandoned.
-- **Episode tracking** for series and podcasts (season/episode, watched state,
-  automatic "next up").
-- **Progress tracking** for anything else (page N/300, 45%, etc).
-- **Ratings (stars, with halves), notes, tags, and custom lists** ("watch with my partner", "top 2026"...),
-  plus four built-in automatic lists (in progress / pending / completed /
-  wishlist) that update themselves as an item's status changes.
-- **Light and dark themes**, dark by default, toggled from the sidebar (or `t`).
-- **One-click status, star ratings and progress** right from the item page.
-- **Keyboard shortcuts**: `/` to search, `n` to add, `g` + a letter to jump
-  anywhere, `?` for the full list.
-- **Works on a phone**: bottom tab bar, poster grid that reflows, no build step.
-- **Sagas/franchises**: grouped automatically via TMDB collections, editable manually.
-- **Stats page** and a "suggest me something" random pick.
-- **Calendar view** for upcoming episodes and release dates.
-- **CSV import**: IMDb (ratings/watchlist), Goodreads/StoryGraph (books),
-  Letterboxd (films), Trakt (films and series), and Backloggd or a generic CSV
-  (games) — with batch cover-art enrichment afterward. **Steam** imports
-  straight from its API, with playtime, and tags everything as "Steam" so you
-  can filter by it.
-- **Optional Telegram alerts**: new episode aired, wishlist item now available.
-- **Automatic daily backups** of the SQLite database, with rotation; download a
-  fresh copy from `/estado`.
-- **Your data is yours**: export your account to JSON (everything) or CSV from
-  its settings, or delete the account with all its catalog.
-- **One account per person in the house**, each with its own catalog, lists and
-  stats. A password is optional — without one you enter with a click; with one,
-  the account can't be opened or its catalog seen without it.
-- **Optional HTTP Basic auth**, for when you expose it beyond your LAN (e.g. via Tailscale).
+- **Rust workspace (`mc-core` + `mc-server` + `mc-desktop`)**: single static-linked server binary with embedded templates and static assets (`rust-embed`), bundled SQLite (`rusqlite`), `rustls-tls`, and built-in `--healthcheck` (no Python or `curl` inside the Docker image).
+- **7 media types**: books, movies, series, anime, manga, video games, and podcasts.
+- **8 statuses**: `wishlist`, `pendiente`, `en_progreso`, `al_dia`, `en_pausa`, `completado`, `abandonado`, `descartado`.
+- **Calma Editorial y Desplegables UI**: calm editorial layout powered by progressive-disclosure dropdowns/accordions, 5 WCAG AA themes (`vintage-dark`, `vintage-light`, `oled-black`, `nordic-slate`, `clean-light`), a unified `Ctrl+K` / `/` search & add palette (local + live internet search + URL/ISBN detection), mobile bottom bar with quick theme switcher in `Más ▾`, card `⋯` menus, and poster sizes `S/M/L`, list, and table views.
+- **Zero-config keyless metadata**: Open Library, Google Books (low volume), Wikipedia, TVMaze, AniList (Anime/Manga), Steam Store (2:3 `library_600x900.jpg` covers), HowLongToBeat, and iTunes Search + full RSS 2.0 / Atom feeds (no 50-episode cap) work out of the box with zero keys.
+- **Optional BYOK Wizard (`/ajustes`)**: guided links, format auto-detection, and live `"Probar"` buttons for TMDB, RAWG, IGDB, Google Books (higher quota), Steam library import & auto-sync, RetroAchievements, Trakt, and Telegram notifications.
+- **Rich tracking**: rewatches/rereads (`consumos`), quotes, reading sessions, annual goals, ranked/smart/shared household lists, per-episode ratings/timestamp notes & `<audio>` playback, Undo toasts, duplicate detector & merger, 365-day heatmap, 7-column monthly calendar + RFC 5545 `.ics` export, and shareable *Wrapped* PNG summary.
+- **Imports, exports & integrations**: Letterboxd `.zip`, Goodreads/StoryGraph CSV, IMDb CSV, Trakt CSV, Backloggd/GOG/Epic CSV, OPML, 1-click Steam library import, full JSON v2 / CSV export, Plex/Jellyfin webhooks, and differential Docker ↔ Desktop sync.
+- **Hardened security**: DNS-pinned anti-SSRF fetcher, local WebP cover cache, sanitized Markdown (`pulldown-cmark` + `ammonia`), Python-compatible `scrypt` authentication, HMAC-SHA256 sessions, proxy-aware rate limiting, strict CSP/CSRF/Host checks, and `read_only` container with `cap_drop: ALL`.
 
-## Why
+## Architecture
 
-Most "watched/read/played" trackers are either a spreadsheet or a SaaS product
-that wants your data and a subscription. This is neither: it's a single
-container, a single SQLite file, and a UI that doesn't get in the way. If you
-already self-host things at home, this slots in next to them.
+- `crates/mc-core`: models, SQLite storage, automatic idempotent v1 → v2 migrations with pre-migration backup (`media-pre-v2.db`), auth, metadata providers, importers/exporters, webhooks, duplicate merger, and sync.
+- `crates/mc-server`: Axum 0.8 + MiniJinja + HTMX HTTP server with all templates and assets embedded via `rust-embed`, background scheduler, and `--healthcheck`.
+- `crates/mc-desktop`: Tauri v2 desktop shell (optional `gui` feature). Runs embedded `mc-server` on `127.0.0.1:0` in `Local` / `SyncDocker` mode or connects to a remote Docker instance, plus optional `sysinfo` game process tracking, keyless GitHub Releases updater, and system tray.
 
-## Tech stack
-
-FastAPI + SQLAlchemy 2.0 + SQLite + Jinja2, with HTMX for the bits that need
-live interactivity (search, batch enrichment). No frontend build step, no
-npm/webpack/vite — HTMX and the Inter font are vendored in `app/static/`, so
-the app renders and functions with zero calls out to the internet other than
-the metadata APIs you choose to configure.
-
-## Quick start
+## Quick start (Docker)
 
 ```bash
 git clone https://github.com/PabloRS98/Content-Media-Manager.git
 cd Content-Media-Manager
-cp .env.example .env   # optional: add free API keys, see below
+cp .env.example .env   # optional: every API key is optional and configurable in /ajustes
 docker compose up -d --build
 ```
 
-Or, without cloning, using the prebuilt image. It is published only after the
-whole CI passes: `latest` follows `main`, and every release also gets fixed
-tags (`1.2.3` and `1.2`) that never move. Pin one of those if you'd rather
-choose when database migrations run:
+Or using the prebuilt multi-arch image (`linux/amd64`, `linux/arm64`):
 
 ```bash
-docker run -d --name media-catalog -p 8002:8000 \
+docker run -d --name media-catalog \
+  -p 127.0.0.1:8002:8000 \
   -v media-catalog_data:/data \
+  --read-only --tmpfs /tmp \
+  --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID \
+  --security-opt no-new-privileges:true \
   ghcr.io/pablors98/content-media-manager:latest
 ```
 
-Open `http://localhost:8002`. The port is configurable with `MEDIA_PORT`.
+Open `http://127.0.0.1:8002`.
 
-Data lives in the `media-catalog_data` Docker volume (one SQLite file); back it
-up by copying that file, or rely on the built-in daily backup job.
+### Automatic migration from v1.x
+
+When started against an existing v1.0/v1.1 `media.db` volume:
+1. `docker-entrypoint.sh` adjusts `/data` ownership for uid `1000` if needed.
+2. `mc-core` takes an online SQLite backup to `/data/backups/media-pre-v2.db` (`0600`) and verifies `integrity_check`.
+3. Additive, idempotent v1 → v2 migrations and backfills (`rating_100`, `external_ids`, `consumos`, `webhook_token`, game playtime) run automatically.
+
+## Desktop installers (Windows / Linux / macOS)
+
+Built automatically via `.github/workflows/release.yml` on `v*.*.*` tags:
+- **Windows**: `.msi` and `.exe` (NSIS)
+- **Linux**: `.deb` and `.AppImage`
+- **macOS**: `.dmg`
+
+Download them from the [releases page](https://github.com/PabloRS98/Content-Media-Manager/releases/latest).
 
 ## Configuration
 
-Every setting is an environment variable (see `.env.example`), and **every
-single one is optional** — there is no paid API anywhere in this project, and
-nothing is hardcoded. Leaving a key empty just disables that one metadata
-source; everything else keeps working.
+Every setting in `.env.example` is optional — the app works with zero keys. You can also manage and test optional API keys directly from `/ajustes`.
 
-| Variable | Purpose | Get it here |
-|---|---|---|
-| `TMDB_API_KEY` | Movie/series posters, cast, episodes, release dates | Free account at [themoviedb.org](https://www.themoviedb.org/) → Settings → API → request a "Developer" key |
-| `RAWG_API_KEY` | Video game covers & metadata | Free account at [rawg.io/apidocs](https://rawg.io/apidocs) → dashboard |
-| `GOOGLE_BOOKS_API_KEY` | Higher-quota book search fallback | Optional — works keyless at low volume; key at [console.cloud.google.com](https://console.cloud.google.com/) (enable "Books API") |
-| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | Episode/release notifications | Create a bot via [@BotFather](https://t.me/BotFather), then message it and check `api.telegram.org/bot<TOKEN>/getUpdates` for your chat id |
-| `ENABLE_AUTH`, `AUTH_USERNAME`, `AUTH_PASSWORD` | HTTP Basic auth | — |
-| `STEAM_API_KEY` / `STEAM_ID` | Import your Steam library with playtime | Free key at [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey); the id is the 17-digit one, and the profile must be public |
-| `ALLOWED_HOSTS` | Host names the app may be reached by. IPs, single-word names, `.local`/`.lan`/`.home.arpa` and Tailscale's `*.ts.net` work on their own; a public domain of your own (e.g. a reverse proxy's) must be listed here. Blocks DNS rebinding. `*` turns the check off | — |
-| `TRUSTED_ORIGINS` | Extra hosts accepted as the origin of form submissions, when the app is reached by a name other than the proxy's | — |
-| `SECURE_COOKIES` | Marks the session cookie `Secure`, so the browser only sends it over HTTPS. Turn it on when the app is served behind an HTTPS reverse proxy; leave it off for plain `http://` on a LAN or Tailscale, or you will not stay signed in | `false` |
-| `SECRET_KEY` | Signs the session cookie that remembers which account is open. Optional: generated once and stored in the database if unset | — |
-| `APP_NAME` | Display name setting. Currently read into the settings but not shown anywhere in the UI (the templates have the title fixed) | `Catalogo de Medios` |
-| `ENABLE_SCHEDULER` | Runs the daily backup and the release/episode notifications inside the app process. Set it to `false` on all but one worker if you ever run uvicorn with `--workers N`, or the backup runs N times and Telegram notices are duplicated | `true` |
-| `MEDIA_BIND` / `MEDIA_PORT` | Docker Compose only: host address and port the container is published on. Defaults to `127.0.0.1` and `8002`, so the catalogue is reachable from the same machine only. Use `0.0.0.0` (or an interface IP) to serve it to other machines, ideally behind a reverse proxy or VPN | `127.0.0.1` / `8002` |
-| `DB_PATH`, `BACKUP_KEEP`, `TIMEZONE` | Storage & scheduling. `TIMEZONE` also decides what "today" is: the date stored when you mark an episode watched or finish something, the diary and the calendar | — |
-
-Books via **Open Library** and podcasts via **iTunes Search** need no key at
-all — they're on by default.
+| Variable | Purpose |
+|---|---|
+| `MEDIA_BIND` / `MEDIA_PORT` | Host bind address and port in Docker Compose (defaults: `127.0.0.1` / `8002`) |
+| `DB_PATH`, `BACKUP_KEEP`, `TIMEZONE` | SQLite path (`/data/media.db`), backup retention (`14`), and timezone |
+| `ENABLE_AUTH`, `AUTH_USERNAME`, `AUTH_PASSWORD` | Optional HTTP Basic auth when exposing beyond loopback |
+| `ALLOWED_HOSTS`, `TRUSTED_ORIGINS`, `SECURE_COOKIES` | Reverse proxy / HTTPS hardening settings |
+| `TMDB_API_KEY`, `RAWG_API_KEY`, `IGDB_CLIENT_ID`, `IGDB_CLIENT_SECRET` | Optional free metadata keys (movies/series/games) |
+| `GOOGLE_BOOKS_API_KEY` | Optional higher free quota for Google Books |
+| `STEAM_API_KEY`, `STEAM_ID` | Optional 1-click Steam library import & playtime sync |
+| `RA_USERNAME`, `RA_API_KEY`, `TRAKT_CLIENT_ID` | Optional RetroAchievements & Trakt integrations |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Optional episode & release notifications |
 
 ## Development
 
 ```bash
-pip install -r requirements-dev.txt
-uvicorn app.main:app --reload --port 8000
+# Headless checks & tests (no GUI libs required)
+cargo fmt --all -- --check
+cargo clippy --workspace --exclude mc-desktop -- -D warnings
+cargo test --workspace
+
+# Run server locally
+DB_PATH=./data/media.db cargo run -p mc-server
+
+# Inspect desktop config (headless)
+cargo run -p mc-desktop -- --print-config
+
+# Build desktop GUI (Tauri v2; on Debian/Ubuntu install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev patchelf)
+cargo build --release -p mc-desktop --features gui
 ```
-
-Dependencies are pinned with hashes. To add or bump one, edit
-`requirements.in` (or `requirements-dev.in` for tooling) and regenerate the
-lock files with the command at the top of each `.in` file
-(`pip-compile --generate-hashes …`); never edit the `.txt` files by hand.
-
-The app expects a writable `/data` directory (or set `DB_PATH` to a local
-path when running outside Docker).
-
-### Tests
-
-```bash
-pytest
-ruff check .
-```
-
-Tests run against the real app via `TestClient`, each one on a throwaway SQLite
-database. They never touch the network: a fixture blocks the HTTP transport, so
-a test that starts calling TMDB fails instead of turning flaky.
-
-`tests/test_fallos_conocidos.py` keeps regression tests for bugs that were
-diagnosed in the audits and have since been fixed (no `xfail` is left in the
-suite). Run them on their own with `pytest -m fallo_conocido`. A bug that is
-diagnosed but not yet fixed would go there as `xfail(strict=True)`, so the
-moment it is fixed the test passes and the build breaks until the marker is
-removed. See [docs/AUDITORIA.md](docs/AUDITORIA.md).
 
 ## Changelog
 

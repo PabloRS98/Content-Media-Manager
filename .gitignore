@@ -1,34 +1,15 @@
 # --- Datos y secretos ---
 .env
 .env.*
-# La plantilla no lleva secretos y es lo primero que necesita un clon nuevo:
-# sin esta excepción, ".env.*" también la ocultaba.
 !.env.example
 data/
 *.db
-# El WAL y el índice compartido llevan escrituras que aún no están en el .db, y
-# `*.db` no los caza: el sufijo va DESPUÉS de la extensión.
 *.db-wal
 *.db-shm
 *.db-journal
 
-# --- Python ---
-__pycache__/
-*.py[cod]
-# Con asterisco: los entornos de trabajo puntuales (.venv-audit, .venv-3.13...)
-# no los cubría `.venv/` a secas, y un `git add -A` metería miles de ficheros y
-# binarios compilados en el historial. Recuperarse de eso exige reescribirlo.
-.venv*/
-venv/
-*.egg-info/
-
-# --- Cachés de herramientas ---
-# Hoy se autoignoran (pytest y ruff escriben su propio .gitignore dentro), pero
-# eso es una cortesía de la herramienta, no una garantía del proyecto: si dejan
-# de hacerlo, aparecen en cada `git status` y es así como se acaba haciendo un
-# `git add -A` a ciegas.
-.pytest_cache/
-.ruff_cache/
+# --- Rust ---
+/target/
 
 # --- Docker ---
 docker-compose.override.yml
@@ -39,15 +20,6 @@ docker-compose.override.yml
 *.swp
 *.swo
 
-# --- Alembic ---
-# Las cachés de las migraciones; los ficheros de versión SÍ se versionan.
-migrations/__pycache__/
-migrations/versions/__pycache__/
-
-# AI agent local config and worktrees
+# --- Local tooling ---
 .claude/
 .freebuff/
-.coverage
-
-# Rust build artifacts
-/target/

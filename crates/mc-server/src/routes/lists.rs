@@ -54,7 +54,10 @@ pub async fn create(
         Ok(u) => u,
         Err(resp) => return resp,
     };
-    let is_ranked = matches!(form.is_ranked.as_deref(), Some("1") | Some("on") | Some("true"));
+    let is_ranked = matches!(
+        form.is_ranked.as_deref(),
+        Some("1") | Some("on") | Some("true")
+    );
     let is_shared = matches!(
         form.is_shared_house.as_deref(),
         Some("1") | Some("on") | Some("true")
@@ -119,7 +122,13 @@ pub async fn detail(
                     .get("q")
                     .and_then(|v| v.as_str())
                     .map(String::from)
-                    .or_else(|| if q_filter.is_empty() { None } else { Some(q_filter.clone()) }),
+                    .or_else(|| {
+                        if q_filter.is_empty() {
+                            None
+                        } else {
+                            Some(q_filter.clone())
+                        }
+                    }),
                 media_types: parsed
                     .get("tipo")
                     .and_then(|v| v.as_str())
@@ -132,10 +141,7 @@ pub async fn detail(
                     .and_then(|s| MediaStatus::from_str(s).ok())
                     .into_iter()
                     .collect(),
-                favorites_only: parsed
-                    .get("fav")
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(false),
+                favorites_only: parsed.get("fav").and_then(|v| v.as_bool()).unwrap_or(false),
                 page,
                 per_page,
                 ..Default::default()
@@ -173,15 +179,13 @@ pub async fn detail(
                      ORDER BY li.position ASC, m.title ASC
                      LIMIT ?2 OFFSET ?3"
                 ))?;
-                let rows = stmt.query_map(
-                    rusqlite::params![id, per_page as i64, offset as i64],
-                    |r| {
+                let rows =
+                    stmt.query_map(rusqlite::params![id, per_page as i64, offset as i64], |r| {
                         let item = row_to_item(r)?;
                         let pos: i64 = r.get(61)?;
                         let note: String = r.get(62)?;
                         Ok((item, pos, note))
-                    },
-                )?;
+                    })?;
                 let mut out = Vec::new();
                 for r in rows.flatten() {
                     if !q_filter.is_empty() && !r.0.title.to_lowercase().contains(&q_filter) {
@@ -244,7 +248,12 @@ pub async fn add_item(
         Err(resp) => return resp,
     };
     let _ = state.db.with_conn(|c| {
-        add_item_to_lista(c, id, form.media_item_id, form.entry_note.as_deref().unwrap_or(""))
+        add_item_to_lista(
+            c,
+            id,
+            form.media_item_id,
+            form.entry_note.as_deref().unwrap_or(""),
+        )
     });
     Redirect::to(&format!("/listas/{id}")).into_response()
 }
@@ -398,7 +407,14 @@ pub async fn export(
         }
         "csv" => {
             let mut wtr = csv::Writer::from_writer(Vec::new());
-            let _ = wtr.write_record(["posicion", "titulo", "tipo", "anio", "nota_100", "nota_entrada"]);
+            let _ = wtr.write_record([
+                "posicion",
+                "titulo",
+                "tipo",
+                "anio",
+                "nota_100",
+                "nota_entrada",
+            ]);
             for (pos, title, mt, year, r100, note) in items {
                 let _ = wtr.write_record([
                     pos.to_string(),
@@ -419,6 +435,10 @@ pub async fn export(
             )
                 .into_response()
         }
-        _ => (StatusCode::BAD_REQUEST, "Formato no soportado (usa md o csv)").into_response(),
+        _ => (
+            StatusCode::BAD_REQUEST,
+            "Formato no soportado (usa md o csv)",
+        )
+            .into_response(),
     }
 }

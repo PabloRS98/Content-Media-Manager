@@ -51,7 +51,11 @@ pub fn clear_session_cookie(secure: bool) -> String {
     c
 }
 
-fn is_valid_host_header(raw_host: &str, allowed_hosts: &[String], trusted_origins: &[String]) -> bool {
+fn is_valid_host_header(
+    raw_host: &str,
+    allowed_hosts: &[String],
+    trusted_origins: &[String],
+) -> bool {
     let host = raw_host.trim();
     if host.is_empty() {
         return false;
@@ -88,7 +92,10 @@ fn is_valid_host_header(raw_host: &str, allowed_hosts: &[String], trusted_origin
     {
         return true;
     }
-    if allowed_hosts.iter().any(|h| h.to_lowercase() == hostname || h.to_lowercase() == host.to_lowercase()) {
+    if allowed_hosts
+        .iter()
+        .any(|h| h.to_lowercase() == hostname || h.to_lowercase() == host.to_lowercase())
+    {
         return true;
     }
     for origin in trusted_origins {
@@ -169,17 +176,16 @@ pub async fn security_headers_middleware(req: Request, next: Next) -> Response {
 
 /// Middleware `CSRFProtection` estricto (fail-closed) en métodos mutables.
 /// Excluye `/webhooks/*`, `/sync/*` y `/api/sync/*` autenticados por token.
-pub async fn csrf_middleware(
-    State(state): State<AppState>,
-    req: Request,
-    next: Next,
-) -> Response {
+pub async fn csrf_middleware(State(state): State<AppState>, req: Request, next: Next) -> Response {
     let method = req.method().clone();
     if matches!(method, Method::GET | Method::HEAD | Method::OPTIONS) {
         return next.run(req).await;
     }
     let path = req.uri().path();
-    if path.starts_with("/webhooks/") || path.starts_with("/sync/") || path.starts_with("/api/sync/") {
+    if path.starts_with("/webhooks/")
+        || path.starts_with("/sync/")
+        || path.starts_with("/api/sync/")
+    {
         return next.run(req).await;
     }
 
@@ -251,7 +257,11 @@ pub async fn basic_auth_middleware(
         return next.run(req).await;
     }
     let path = req.uri().path();
-    if path == "/salud" || path.starts_with("/webhooks/") || path.starts_with("/ical/") || path.starts_with("/api/sync/") {
+    if path == "/salud"
+        || path.starts_with("/webhooks/")
+        || path.starts_with("/ical/")
+        || path.starts_with("/api/sync/")
+    {
         return next.run(req).await;
     }
 
@@ -298,10 +308,7 @@ pub async fn basic_auth_middleware(
     state.rate_limiter.record_failure(&ip);
     (
         StatusCode::UNAUTHORIZED,
-        [(
-            header::WWW_AUTHENTICATE,
-            "Basic realm=\"Media Catalog\"",
-        )],
+        [(header::WWW_AUTHENTICATE, "Basic realm=\"Media Catalog\"")],
         "Autenticación requerida",
     )
         .into_response()

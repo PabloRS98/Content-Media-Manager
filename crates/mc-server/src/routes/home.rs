@@ -307,9 +307,7 @@ pub async fn paleta(
     };
     let q = params.q.unwrap_or_default().trim().to_string();
     let tipo_s = params.tipo.unwrap_or_default().trim().to_string();
-    let lang = params
-        .lang
-        .unwrap_or_else(|| user.idioma_preferido.clone());
+    let lang = params.lang.unwrap_or_else(|| user.idioma_preferido.clone());
     let mode = params
         .mode
         .unwrap_or_else(|| "local".to_string())
@@ -321,12 +319,24 @@ pub async fn paleta(
 
     let detected = detect_input(&q);
     let detected_info = match &detected {
-        DetectedInput::Isbn { isbn } => Some(json!({ "kind": "isbn", "label": format!("ISBN detectado: {isbn}"), "value": isbn, "tipo": "libro" })),
-        DetectedInput::Imdb { id } => Some(json!({ "kind": "imdb", "label": format!("IMDb detectado: {id}"), "value": id, "tipo": "pelicula" })),
-        DetectedInput::Tmdb { media_type, id } => Some(json!({ "kind": "tmdb", "label": format!("TMDB ({}) detectado: {id}", media_type.label_es()), "value": id, "tipo": media_type.as_str() })),
-        DetectedInput::Steam { app_id } => Some(json!({ "kind": "steam", "label": format!("Steam App detectado: {app_id}"), "value": app_id, "tipo": "videojuego" })),
-        DetectedInput::AniList { media_type, id } => Some(json!({ "kind": "anilist", "label": format!("AniList ({}) detectado: {id}", media_type.label_es()), "value": id, "tipo": media_type.as_str() })),
-        DetectedInput::RssUrl { url } => Some(json!({ "kind": "rss", "label": "Feed RSS/Atom de podcast detectado", "value": url, "tipo": "podcast" })),
+        DetectedInput::Isbn { isbn } => Some(
+            json!({ "kind": "isbn", "label": format!("ISBN detectado: {isbn}"), "value": isbn, "tipo": "libro" }),
+        ),
+        DetectedInput::Imdb { id } => Some(
+            json!({ "kind": "imdb", "label": format!("IMDb detectado: {id}"), "value": id, "tipo": "pelicula" }),
+        ),
+        DetectedInput::Tmdb { media_type, id } => Some(
+            json!({ "kind": "tmdb", "label": format!("TMDB ({}) detectado: {id}", media_type.label_es()), "value": id, "tipo": media_type.as_str() }),
+        ),
+        DetectedInput::Steam { app_id } => Some(
+            json!({ "kind": "steam", "label": format!("Steam App detectado: {app_id}"), "value": app_id, "tipo": "videojuego" }),
+        ),
+        DetectedInput::AniList { media_type, id } => Some(
+            json!({ "kind": "anilist", "label": format!("AniList ({}) detectado: {id}", media_type.label_es()), "value": id, "tipo": media_type.as_str() }),
+        ),
+        DetectedInput::RssUrl { url } => Some(
+            json!({ "kind": "rss", "label": "Feed RSS/Atom de podcast detectado", "value": url, "tipo": "podcast" }),
+        ),
         DetectedInput::Text { .. } => None,
     };
 
@@ -335,8 +345,11 @@ pub async fn paleta(
     // 1. Si el detector reconoció un ID/URL concreto, consultarlo en vivo
     match &detected {
         DetectedInput::Isbn { isbn } => {
-            if let Ok(Ok(Some(d))) =
-                tokio::time::timeout(timeout_dur, mc_core::providers::openlibrary::fetch_by_isbn(isbn)).await
+            if let Ok(Ok(Some(d))) = tokio::time::timeout(
+                timeout_dur,
+                mc_core::providers::openlibrary::fetch_by_isbn(isbn),
+            )
+            .await
             {
                 external_results.push(json!({
                     "source": "openlibrary",
@@ -355,7 +368,11 @@ pub async fn paleta(
                 let det = if *media_type == MediaType::Pelicula {
                     tokio::time::timeout(
                         timeout_dur,
-                        mc_core::providers::tmdb::fetch_movie_details(tid, &cfg.tmdb_api_key, &tmdb_lang),
+                        mc_core::providers::tmdb::fetch_movie_details(
+                            tid,
+                            &cfg.tmdb_api_key,
+                            &tmdb_lang,
+                        ),
                     )
                     .await
                     .ok()
@@ -364,7 +381,11 @@ pub async fn paleta(
                 } else {
                     tokio::time::timeout(
                         timeout_dur,
-                        mc_core::providers::tmdb::fetch_tv_details(tid, &cfg.tmdb_api_key, &tmdb_lang),
+                        mc_core::providers::tmdb::fetch_tv_details(
+                            tid,
+                            &cfg.tmdb_api_key,
+                            &tmdb_lang,
+                        ),
                     )
                     .await
                     .ok()
@@ -419,8 +440,11 @@ pub async fn paleta(
             }
         }
         DetectedInput::RssUrl { url } => {
-            if let Ok(Ok(pf)) =
-                tokio::time::timeout(timeout_dur, mc_core::providers::itunes_rss::fetch_and_parse_feed(url)).await
+            if let Ok(Ok(pf)) = tokio::time::timeout(
+                timeout_dur,
+                mc_core::providers::itunes_rss::fetch_and_parse_feed(url),
+            )
+            .await
             {
                 external_results.push(json!({
                     "source": "rss",
@@ -437,7 +461,12 @@ pub async fn paleta(
         DetectedInput::Imdb { id } if !cfg.tmdb_api_key.is_empty() => {
             if let Ok(Ok(res)) = tokio::time::timeout(
                 timeout_dur,
-                mc_core::providers::tmdb::search(id, MediaType::Pelicula, &cfg.tmdb_api_key, &tmdb_lang),
+                mc_core::providers::tmdb::search(
+                    id,
+                    MediaType::Pelicula,
+                    &cfg.tmdb_api_key,
+                    &tmdb_lang,
+                ),
             )
             .await
             {
@@ -480,7 +509,12 @@ pub async fn paleta(
                 if !cfg.tmdb_api_key.is_empty() {
                     if let Ok(Ok(res)) = tokio::time::timeout(
                         timeout_dur,
-                        mc_core::providers::tmdb::search(&q, MediaType::Pelicula, &cfg.tmdb_api_key, &tmdb_lang),
+                        mc_core::providers::tmdb::search(
+                            &q,
+                            MediaType::Pelicula,
+                            &cfg.tmdb_api_key,
+                            &tmdb_lang,
+                        ),
                     )
                     .await
                     {
@@ -514,7 +548,12 @@ pub async fn paleta(
                 if !cfg.tmdb_api_key.is_empty() {
                     if let Ok(Ok(res)) = tokio::time::timeout(
                         timeout_dur,
-                        mc_core::providers::tmdb::search(&q, MediaType::Serie, &cfg.tmdb_api_key, &tmdb_lang),
+                        mc_core::providers::tmdb::search(
+                            &q,
+                            MediaType::Serie,
+                            &cfg.tmdb_api_key,
+                            &tmdb_lang,
+                        ),
                     )
                     .await
                     {
@@ -524,11 +563,9 @@ pub async fn paleta(
                     }
                 }
                 if external_results.is_empty() {
-                    if let Ok(Ok(res)) = tokio::time::timeout(
-                        timeout_dur,
-                        mc_core::providers::tvmaze::search(&q),
-                    )
-                    .await
+                    if let Ok(Ok(res)) =
+                        tokio::time::timeout(timeout_dur, mc_core::providers::tvmaze::search(&q))
+                            .await
                     {
                         for r in res.into_iter().take(8) {
                             external_results.push(search_result_to_json(r, MediaType::Serie));
@@ -561,11 +598,9 @@ pub async fn paleta(
                 }
             }
             "videojuego" => {
-                if let Ok(Ok(res)) = tokio::time::timeout(
-                    timeout_dur,
-                    mc_core::providers::steam_store::search(&q),
-                )
-                .await
+                if let Ok(Ok(res)) =
+                    tokio::time::timeout(timeout_dur, mc_core::providers::steam_store::search(&q))
+                        .await
                 {
                     for r in res.into_iter().take(6) {
                         external_results.push(search_result_to_json(r, MediaType::Videojuego));
@@ -606,20 +641,38 @@ pub async fn paleta(
                 let tmdb_key = cfg.tmdb_api_key.clone();
                 let tmdb_l = tmdb_lang.clone();
                 let (books, shows, games, animes) = tokio::join!(
-                    tokio::time::timeout(timeout_dur, mc_core::providers::googlebooks::search(&q_b, &gb_key, 3)),
+                    tokio::time::timeout(
+                        timeout_dur,
+                        mc_core::providers::googlebooks::search(&q_b, &gb_key, 3)
+                    ),
                     async {
                         if !tmdb_key.is_empty() {
                             tokio::time::timeout(
                                 timeout_dur,
-                                mc_core::providers::tmdb::search(&q_tv, MediaType::Serie, &tmdb_key, &tmdb_l),
+                                mc_core::providers::tmdb::search(
+                                    &q_tv,
+                                    MediaType::Serie,
+                                    &tmdb_key,
+                                    &tmdb_l,
+                                ),
                             )
                             .await
                         } else {
-                            tokio::time::timeout(timeout_dur, mc_core::providers::tvmaze::search(&q_tv)).await
+                            tokio::time::timeout(
+                                timeout_dur,
+                                mc_core::providers::tvmaze::search(&q_tv),
+                            )
+                            .await
                         }
                     },
-                    tokio::time::timeout(timeout_dur, mc_core::providers::steam_store::search(&q_g)),
-                    tokio::time::timeout(timeout_dur, mc_core::providers::anilist::search(&q_a, MediaType::Anime, 3)),
+                    tokio::time::timeout(
+                        timeout_dur,
+                        mc_core::providers::steam_store::search(&q_g)
+                    ),
+                    tokio::time::timeout(
+                        timeout_dur,
+                        mc_core::providers::anilist::search(&q_a, MediaType::Anime, 3)
+                    ),
                 );
                 if let Ok(Ok(res)) = books {
                     for r in res.into_iter().take(3) {
@@ -695,7 +748,8 @@ pub async fn descubrir(
     let existing_titles: std::collections::HashSet<String> = state
         .db
         .with_conn(|c| {
-            let mut stmt = c.prepare("SELECT LOWER(TRIM(title)) FROM media_items WHERE usuario_id = ?1")?;
+            let mut stmt =
+                c.prepare("SELECT LOWER(TRIM(title)) FROM media_items WHERE usuario_id = ?1")?;
             let rows = stmt.query_map(rusqlite::params![user.id], |r| r.get::<_, String>(0))?;
             Ok(rows.filter_map(|x| x.ok()).collect())
         })
@@ -742,21 +796,25 @@ pub async fn descubrir(
             MediaType::Pelicula | MediaType::Serie if !cfg.tmdb_api_key.is_empty() => {
                 tokio::time::timeout(
                     timeout_dur,
-                    mc_core::providers::tmdb::search(&creator, mt, &cfg.tmdb_api_key, &cfg.tmdb_language),
+                    mc_core::providers::tmdb::search(
+                        &creator,
+                        mt,
+                        &cfg.tmdb_api_key,
+                        &cfg.tmdb_language,
+                    ),
                 )
                 .await
                 .ok()
                 .and_then(|r| r.ok())
                 .unwrap_or_default()
             }
-            MediaType::Serie => tokio::time::timeout(
-                timeout_dur,
-                mc_core::providers::tvmaze::search(&creator),
-            )
-            .await
-            .ok()
-            .and_then(|r| r.ok())
-            .unwrap_or_default(),
+            MediaType::Serie => {
+                tokio::time::timeout(timeout_dur, mc_core::providers::tvmaze::search(&creator))
+                    .await
+                    .ok()
+                    .and_then(|r| r.ok())
+                    .unwrap_or_default()
+            }
             MediaType::Videojuego => tokio::time::timeout(
                 timeout_dur,
                 mc_core::providers::steam_store::search(&creator),

@@ -19,10 +19,7 @@ pub struct TrackedGame {
 /// ni sufijo `.exe` (Windows).
 pub fn normalize_exe_name(name: &str) -> String {
     let trimmed = name.trim().to_ascii_lowercase();
-    trimmed
-        .strip_suffix(".exe")
-        .unwrap_or(&trimmed)
-        .to_string()
+    trimmed.strip_suffix(".exe").unwrap_or(&trimmed).to_string()
 }
 
 /// Devuelve los `item_id` (sin duplicados y en orden estable) cuyos ejecutables
@@ -71,7 +68,11 @@ pub fn list_tracked_games(conn: &Connection) -> rusqlite::Result<Vec<TrackedGame
 }
 
 /// Suma `minutes` al campo `playtime_hours` de un videojuego y devuelve el nuevo total en horas.
-pub fn add_playtime_minutes(conn: &Connection, item_id: i64, minutes: f64) -> rusqlite::Result<f64> {
+pub fn add_playtime_minutes(
+    conn: &Connection,
+    item_id: i64,
+    minutes: f64,
+) -> rusqlite::Result<f64> {
     if minutes <= 0.0 {
         return conn.query_row(
             "SELECT COALESCE(playtime_hours, 0.0) FROM media_items WHERE id = ?1",
@@ -119,7 +120,8 @@ pub fn poll_once(db: &Database, sys: &mut System, elapsed_minutes: f64) -> Vec<(
     let mut updated = Vec::new();
 
     for item_id in matched {
-        match db.with_conn(|c| add_playtime_minutes(c, item_id, elapsed_minutes).map_err(Into::into))
+        match db
+            .with_conn(|c| add_playtime_minutes(c, item_id, elapsed_minutes).map_err(Into::into))
         {
             Ok(total_hours) => {
                 debug!("game_tracker: +{elapsed_minutes:.2} min en item {item_id} (total {total_hours:.2} h)");
@@ -195,7 +197,11 @@ mod tests {
     #[test]
     fn add_playtime_minutes_accumulates_in_sqlite() {
         let dir = tempdir().unwrap();
-        let db = Database::open(dir.path().join("media.db"), Some(&dir.path().join("backups"))).unwrap();
+        let db = Database::open(
+            dir.path().join("media.db"),
+            Some(&dir.path().join("backups")),
+        )
+        .unwrap();
 
         let item_id = db
             .with_conn(|c| {
@@ -210,7 +216,9 @@ mod tests {
             })
             .unwrap();
 
-        let tracked = db.with_conn(|c| list_tracked_games(c).map_err(Into::into)).unwrap();
+        let tracked = db
+            .with_conn(|c| list_tracked_games(c).map_err(Into::into))
+            .unwrap();
         assert_eq!(tracked.len(), 1);
         assert_eq!(tracked[0].item_id, item_id);
 

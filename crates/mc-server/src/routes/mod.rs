@@ -18,7 +18,10 @@ pub fn router() -> Router<AppState> {
     Router::new()
         // Home & Discovery
         .route("/", get(home::index))
-        .route("/bienvenida", get(home::bienvenida_get).post(home::bienvenida_post))
+        .route(
+            "/bienvenida",
+            get(home::bienvenida_get).post(home::bienvenida_post),
+        )
         .route("/paleta", get(home::paleta))
         .route("/tengo-tiempo", get(home::tengo_tiempo))
         .route("/sugerencia", get(home::sugerencia))
@@ -27,7 +30,10 @@ pub fn router() -> Router<AppState> {
         // Catalog, Manual Add & Internal Graph
         .route("/catalogo", get(catalog::catalogo))
         .route("/catalogo/lote", post(catalog::catalogo_lote))
-        .route("/catalogo/completar-portadas", post(catalog::completar_portadas))
+        .route(
+            "/catalogo/completar-portadas",
+            post(catalog::completar_portadas),
+        )
         .route("/manual", get(catalog::manual_get))
         .route("/agregar", post(catalog::agregar_post))
         .route("/persona", get(catalog::persona))
@@ -40,19 +46,37 @@ pub fn router() -> Router<AppState> {
         .route("/item/{id}/nota", post(item::nota))
         .route("/item/{id}/favorito", post(item::favorito))
         .route("/item/{id}/progreso", post(item::progreso))
-        .route("/item/{id}/episodio/{ep_id}/toggle", post(item::episodio_toggle))
-        .route("/item/{id}/episodio/{ep_id}/nota", post(item::episodio_nota))
+        .route(
+            "/item/{id}/episodio/{ep_id}/toggle",
+            post(item::episodio_toggle),
+        )
+        .route(
+            "/item/{id}/episodio/{ep_id}/nota",
+            post(item::episodio_nota),
+        )
         .route("/item/{id}/marcar-hasta/{ep_id}", post(item::marcar_hasta))
-        .route("/item/{id}/temporada/{sn}/marcar", post(item::temporada_marcar))
+        .route(
+            "/item/{id}/temporada/{sn}/marcar",
+            post(item::temporada_marcar),
+        )
         .route("/item/{id}/temporada/{sn}/nota", post(item::temporada_nota))
         .route("/item/{id}/especiales", post(item::toggle_especiales))
         .route("/item/{id}/consumos", post(item::add_consumo_post))
-        .route("/item/{id}/consumos/{cid}/eliminar", post(item::delete_consumo_post))
+        .route(
+            "/item/{id}/consumos/{cid}/eliminar",
+            post(item::delete_consumo_post),
+        )
         .route("/item/{id}/citas", post(item::add_cita_post))
-        .route("/item/{id}/citas/{qid}/eliminar", post(item::delete_cita_post))
+        .route(
+            "/item/{id}/citas/{qid}/eliminar",
+            post(item::delete_cita_post),
+        )
         .route("/item/{id}/sesion", post(item::add_sesion_post))
         .route("/item/{id}/portada", post(item::upload_portada))
-        .route("/item/{id}/portadas-alternativas", get(item::portadas_alternativas))
+        .route(
+            "/item/{id}/portadas-alternativas",
+            get(item::portadas_alternativas),
+        )
         .route("/item/{id}/portada-url", post(item::portada_url_post))
         .route("/item/{id}/recomendar", post(item::recomendar_casa))
         .route("/deshacer/{action_id}", post(item::deshacer))
@@ -74,7 +98,10 @@ pub fn router() -> Router<AppState> {
         // Tools: Import, Export, Genres, Duplicates, Status
         .route("/importar", get(tools::importar_get))
         .route("/importar/steam", post(tools::importar_steam_post))
-        .route("/importar/steam/auto-sync", post(tools::importar_steam_auto_sync))
+        .route(
+            "/importar/steam/auto-sync",
+            post(tools::importar_steam_auto_sync),
+        )
         .route("/importar/{source}", post(tools::importar_post))
         .route("/exportar/json", get(tools::exportar_json))
         .route("/exportar/csv", get(tools::exportar_csv))
@@ -82,11 +109,17 @@ pub fn router() -> Router<AppState> {
         .route("/generos/renombrar", post(tools::generos_renombrar))
         .route("/generos/fusionar", post(tools::generos_fusionar))
         .route("/herramientas/duplicados", get(tools::duplicados_get))
-        .route("/herramientas/duplicados/fusionar", post(tools::duplicados_fusionar))
+        .route(
+            "/herramientas/duplicados/fusionar",
+            post(tools::duplicados_fusionar),
+        )
         .route("/estado", get(tools::estado_get))
         .route("/estado/backup/{filename}", get(tools::download_backup))
         // Accounts & Settings
-        .route("/cuentas", get(accounts::cuentas_get).post(accounts::cuentas_create))
+        .route(
+            "/cuentas",
+            get(accounts::cuentas_get).post(accounts::cuentas_create),
+        )
         .route("/cuentas/entrar", post(accounts::cuentas_login))
         .route("/cuentas/salir", post(accounts::cuentas_logout))
         .route("/ajustes", get(accounts::ajustes_get))
@@ -94,18 +127,36 @@ pub fn router() -> Router<AppState> {
         .route("/ajustes/perfil", post(accounts::ajustes_perfil))
         .route("/ajustes/tema", post(accounts::ajustes_tema))
         .route("/ajustes/claves", post(accounts::ajustes_claves))
-        .route("/ajustes/claves/probar", post(accounts::ajustes_claves_probar))
-        .route("/ajustes/claves/detectar", post(accounts::ajustes_claves_detectar))
+        .route(
+            "/ajustes/claves/probar",
+            post(accounts::ajustes_claves_probar),
+        )
+        .route(
+            "/ajustes/claves/detectar",
+            post(accounts::ajustes_claves_detectar),
+        )
         .route("/ajustes/bootstrap", post(accounts::ajustes_bootstrap))
-        .route("/ajustes/regenerar-token", post(accounts::ajustes_regen_token))
+        .route(
+            "/ajustes/regenerar-token",
+            post(accounts::ajustes_regen_token),
+        )
         .route("/ajustes/password", post(accounts::ajustes_password))
-        .route("/ajustes/cerrar-otras-sesiones", post(accounts::ajustes_cerrar_otras_sesiones))
-        .route("/ajustes/eliminar-cuenta", post(accounts::ajustes_eliminar_cuenta))
+        .route(
+            "/ajustes/cerrar-otras-sesiones",
+            post(accounts::ajustes_cerrar_otras_sesiones),
+        )
+        .route(
+            "/ajustes/eliminar-cuenta",
+            post(accounts::ajustes_eliminar_cuenta),
+        )
         // Webhooks, iCal & Sync API
         .route("/webhooks/plex/{token}", post(api::webhook_plex))
         .route("/webhooks/jellyfin/{token}", post(api::webhook_jellyfin))
         .route("/ical/{token}", get(api::ical_feed))
-        .route("/api/sync/delta", get(api::sync_delta_get).post(api::sync_delta_post))
+        .route(
+            "/api/sync/delta",
+            get(api::sync_delta_get).post(api::sync_delta_post),
+        )
         .route("/sync/pull", post(api::sync_pull))
         .route("/sync/push", post(api::sync_push))
 }

@@ -64,7 +64,10 @@ pub async fn webhook_plex(
         .ok()
         .flatten()
     else {
-        return (StatusCode::UNAUTHORIZED, Json(json!({ "ok": false, "error": "Token inválido" })))
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "ok": false, "error": "Token inválido" })),
+        )
             .into_response();
     };
     let mut payload_val: Option<Value> = None;
@@ -77,13 +80,20 @@ pub async fn webhook_plex(
         }
     }
     let Some(val) = payload_val else {
-        return (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": "Falta campo payload" })))
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "Falta campo payload" })),
+        )
             .into_response();
     };
     match parse_plex_webhook(&val) {
         Some(ev) => {
             let applied = apply_scrobble(&state, user.id, &ev);
-            (StatusCode::OK, Json(json!({ "ok": true, "matched": applied, "event": ev }))).into_response()
+            (
+                StatusCode::OK,
+                Json(json!({ "ok": true, "matched": applied, "event": ev })),
+            )
+                .into_response()
         }
         None => (StatusCode::OK, Json(json!({ "ok": true, "ignored": true }))).into_response(),
     }
@@ -100,23 +110,30 @@ pub async fn webhook_jellyfin(
         .ok()
         .flatten()
     else {
-        return (StatusCode::UNAUTHORIZED, Json(json!({ "ok": false, "error": "Token inválido" })))
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "ok": false, "error": "Token inválido" })),
+        )
             .into_response();
     };
     match parse_jellyfin_webhook(&payload) {
         Some(ev) => {
             let applied = apply_scrobble(&state, user.id, &ev);
-            (StatusCode::OK, Json(json!({ "ok": true, "matched": applied, "event": ev }))).into_response()
+            (
+                StatusCode::OK,
+                Json(json!({ "ok": true, "matched": applied, "event": ev })),
+            )
+                .into_response()
         }
         None => (StatusCode::OK, Json(json!({ "ok": true, "ignored": true }))).into_response(),
     }
 }
 
-pub async fn ical_feed(
-    State(state): State<AppState>,
-    Path(raw_token): Path<String>,
-) -> Response {
-    let token = raw_token.strip_suffix(".ics").unwrap_or(&raw_token).to_string();
+pub async fn ical_feed(State(state): State<AppState>, Path(raw_token): Path<String>) -> Response {
+    let token = raw_token
+        .strip_suffix(".ics")
+        .unwrap_or(&raw_token)
+        .to_string();
     let Some(user) = state
         .db
         .with_conn(|c| get_usuario_by_webhook_token(c, &token))
@@ -135,7 +152,11 @@ pub async fn ical_feed(
             ics,
         )
             .into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, format!("Error iCal: {e}")).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Error iCal: {e}"),
+        )
+            .into_response(),
     }
 }
 
@@ -144,7 +165,10 @@ fn auth_sync_user(
     headers: &HeaderMap,
     session_user: Option<&mc_core::models::Usuario>,
 ) -> Option<mc_core::models::Usuario> {
-    if let Some(auth) = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()) {
+    if let Some(auth) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+    {
         if let Some(tok) = auth.strip_prefix("Bearer ").map(str::trim) {
             if let Ok(Some(u)) = state.db.with_conn(|c| get_usuario_by_webhook_token(c, tok)) {
                 return Some(u);
@@ -166,14 +190,22 @@ pub async fn sync_delta_get(
     Query(q): Query<SyncQuery>,
 ) -> Response {
     let Some(user) = auth_sync_user(&state, &headers, user_opt.as_ref()) else {
-        return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "No autorizado" }))).into_response();
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "No autorizado" })),
+        )
+            .into_response();
     };
     match state
         .db
         .with_conn(|c| export_sync_delta(c, user.id, q.since.as_deref(), "mc-server"))
     {
         Ok(payload) => (StatusCode::OK, Json(payload)).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e.to_string() })),
+        )
+            .into_response(),
     }
 }
 
@@ -184,15 +216,26 @@ pub async fn sync_delta_post(
     Json(payload): Json<SyncPayload>,
 ) -> Response {
     let Some(user) = auth_sync_user(&state, &headers, user_opt.as_ref()) else {
-        return (StatusCode::UNAUTHORIZED, Json(json!({ "error": "No autorizado" }))).into_response();
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "No autorizado" })),
+        )
+            .into_response();
     };
-    match state.db.with_conn(|c| apply_sync_delta(c, user.id, &payload)) {
+    match state
+        .db
+        .with_conn(|c| apply_sync_delta(c, user.id, &payload))
+    {
         Ok((created, updated)) => (
             StatusCode::OK,
             Json(json!({ "ok": true, "created": created, "updated": updated })),
         )
             .into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e.to_string() })),
+        )
+            .into_response(),
     }
 }
 
@@ -202,7 +245,13 @@ pub async fn sync_pull(
     Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
     Query(q): Query<SyncQuery>,
 ) -> Response {
-    sync_delta_get(State(state), headers, Extension(CurrentUser(user_opt)), Query(q)).await
+    sync_delta_get(
+        State(state),
+        headers,
+        Extension(CurrentUser(user_opt)),
+        Query(q),
+    )
+    .await
 }
 
 pub async fn sync_push(
@@ -211,5 +260,11 @@ pub async fn sync_push(
     Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
     Json(payload): Json<SyncPayload>,
 ) -> Response {
-    sync_delta_post(State(state), headers, Extension(CurrentUser(user_opt)), Json(payload)).await
+    sync_delta_post(
+        State(state),
+        headers,
+        Extension(CurrentUser(user_opt)),
+        Json(payload),
+    )
+    .await
 }

@@ -152,8 +152,16 @@ pub async fn calendario(
     };
     let (ym_y, ym_m) = parse_ym(p.ym.as_deref());
     let ym_str = format!("{ym_y:04}-{ym_m:02}");
-    let (py, pm) = if ym_m == 1 { (ym_y - 1, 12) } else { (ym_y, ym_m - 1) };
-    let (ny, nm) = if ym_m == 12 { (ym_y + 1, 1) } else { (ym_y, ym_m + 1) };
+    let (py, pm) = if ym_m == 1 {
+        (ym_y - 1, 12)
+    } else {
+        (ym_y, ym_m - 1)
+    };
+    let (ny, nm) = if ym_m == 12 {
+        (ym_y + 1, 1)
+    } else {
+        (ym_y, ym_m + 1)
+    };
     let prev_ym = format!("{py:04}-{pm:02}");
     let next_ym = format!("{ny:04}-{nm:02}");
     let month_title = format!("{} {}", month_label_es(ym_m), ym_y);
@@ -318,7 +326,10 @@ pub async fn calendario(
     ctx.insert("month_weeks".into(), json!(month_weeks));
     ctx.insert("events".into(), json!(upcoming_events));
     ctx.insert("recent_unwatched".into(), json!(recent_unwatched));
-    ctx.insert("ical_token".into(), json!(user.webhook_token.clone().unwrap_or_default()));
+    ctx.insert(
+        "ical_token".into(),
+        json!(user.webhook_token.clone().unwrap_or_default()),
+    );
     state.render("calendario.html", serde_json::Value::Object(ctx))
 }
 
@@ -477,7 +488,12 @@ pub async fn wrapped(
         })
         .unwrap_or_default();
 
-    let mut ctx = base_context(Some(user), &all_users, "estadisticas", &format!("Resumen {year}"));
+    let mut ctx = base_context(
+        Some(user),
+        &all_users,
+        "estadisticas",
+        &format!("Resumen {year}"),
+    );
     ctx.insert("year".into(), json!(year));
     ctx.insert("stats".into(), json!(stats));
     ctx.insert("top_items".into(), json!(top_items));

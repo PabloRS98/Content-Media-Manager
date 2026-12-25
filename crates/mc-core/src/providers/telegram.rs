@@ -31,7 +31,10 @@ pub async fn send_message(bot_token: &str, chat_id: &str, text: &str) -> Result<
         ));
     }
     let client = default_http_client()?;
-    let url = format!("https://api.telegram.org/bot{}/sendMessage", bot_token.trim());
+    let url = format!(
+        "https://api.telegram.org/bot{}/sendMessage",
+        bot_token.trim()
+    );
     let resp = client
         .post(url)
         .json(&json!({
@@ -68,7 +71,11 @@ pub fn format_grouped_episodes_notice(
         if eps.len() == 1 {
             lines.push(format!("• {series}: {}", eps[0]));
         } else {
-            lines.push(format!("• {series} ({} eps): {}", eps.len(), eps.join(", ")));
+            lines.push(format!(
+                "• {series} ({} eps): {}",
+                eps.len(),
+                eps.join(", ")
+            ));
         }
     }
     lines.join("\n")

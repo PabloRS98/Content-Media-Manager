@@ -16,7 +16,11 @@ pub fn parse_storesearch_json(json: &Value) -> Vec<ProviderSearchResult> {
         let Some(id) = it.get("id").and_then(|v| v.as_i64()) else {
             continue;
         };
-        let title = it.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let title = it
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
         if title.is_empty() {
             continue;
         }
@@ -47,10 +51,10 @@ pub async fn search(query: &str) -> Result<Vec<ProviderSearchResult>> {
         .send()
         .await
         .map_err(|e| McError::Network(e.to_string()))?;
-    let json: Value = resp
-        .json()
-        .await
-        .map_err(|e| McError::Provider { provider: "steam_store".into(), message: e.to_string() })?;
+    let json: Value = resp.json().await.map_err(|e| McError::Provider {
+        provider: "steam_store".into(),
+        message: e.to_string(),
+    })?;
     Ok(parse_storesearch_json(&json))
 }
 

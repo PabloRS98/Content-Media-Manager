@@ -28,7 +28,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let target = launcher::start_from_bootstrap(&bootstrap).await?;
-    println!("{APP_NAME} v{APP_VERSION} (headless) disponible en {}", target.url());
+    println!(
+        "{APP_NAME} v{APP_VERSION} (headless) disponible en {}",
+        target.url()
+    );
 
     if let launcher::LaunchTarget::LocalServer { db, .. } = &target {
         let enabled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(

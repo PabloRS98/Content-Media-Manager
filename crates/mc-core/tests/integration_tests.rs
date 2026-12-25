@@ -11,8 +11,8 @@ use mc_core::migrations::migrate;
 use mc_core::models::{MediaStatus, MediaType, Priority};
 use mc_core::repo::{
     add_book_quote, add_consumo, add_item_to_lista, add_reading_session, compute_episode_stats,
-    create_item, create_lista, create_usuario, enrich_item, get_item_by_id, list_consumos,
-    get_external_ids, list_listas, toggle_episode_watched, upsert_annual_goal, upsert_episodes,
+    create_item, create_lista, create_usuario, enrich_item, get_external_ids, get_item_by_id,
+    list_consumos, list_listas, toggle_episode_watched, upsert_annual_goal, upsert_episodes,
     NewMediaItem,
 };
 use mc_core::sync::{apply_sync_delta, export_sync_delta};
@@ -23,7 +23,8 @@ use std::process::Command;
 
 #[test]
 fn migrates_real_prod_snapshot_copy_losslessly() {
-    let src = Path::new("/home/pablors/.gemini/antigravity-cli/scratch/prod-snapshot/media-prod-copy.db");
+    let src =
+        Path::new("/home/pablors/.gemini/antigravity-cli/scratch/prod-snapshot/media-prod-copy.db");
     assert!(src.exists(), "prod snapshot copy must exist");
 
     let tmp = tempfile::tempdir().unwrap();
@@ -37,7 +38,8 @@ fn migrates_real_prod_snapshot_copy_losslessly() {
 
     db.with_conn(|conn| {
         let count = |table: &str| -> i64 {
-            conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0)).unwrap()
+            conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+                .unwrap()
         };
         assert_eq!(count("usuarios"), 1);
         assert_eq!(count("media_items"), 215);
@@ -54,7 +56,10 @@ fn migrates_real_prod_snapshot_copy_losslessly() {
         assert_eq!(rated_100, 104);
 
         let ext_ids_count = count("external_ids");
-        assert_eq!(ext_ids_count, 126, "72 imdb + 48 tmdb + 3 itunes + 3 openlibrary (89 goodreads have NULL external_id)");
+        assert_eq!(
+            ext_ids_count, 126,
+            "72 imdb + 48 tmdb + 3 itunes + 3 openlibrary (89 goodreads have NULL external_id)"
+        );
 
         let consumos_count = count("consumos");
         assert_eq!(consumos_count, 96);
@@ -149,7 +154,9 @@ fn migrates_synthetic_v100_schema() {
     assert_eq!(eids[0].external_id, "tt1375666");
 
     let r100: i64 = conn
-        .query_row("SELECT rating_100 FROM media_items WHERE id = 1", [], |r| r.get(0))
+        .query_row("SELECT rating_100 FROM media_items WHERE id = 1", [], |r| {
+            r.get(0)
+        })
         .unwrap();
     assert_eq!(r100, 90);
     assert_eq!(list_consumos(&conn, 1).unwrap().len(), 1);

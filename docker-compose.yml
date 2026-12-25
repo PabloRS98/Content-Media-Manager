@@ -30,11 +30,9 @@ services:
     # ejecución de código, no puede dejar nada escrito en la imagen.
     read_only: true
     tmpfs:
-      # NO es decorativo, y esto está medido: las subidas de CSV llegan como
-      # SpooledTemporaryFile, que a partir de 1 MB se vuelca a disco en el
-      # directorio temporal. Sin un /tmp escribible, importar un CSV de 2,3 MB
-      # devuelve 400 "There was an error parsing the body" y no deja ni una
-      # traza en el log -- imposible de diagnosticar meses después.
+      # Necesario para subidas multiparte/temporales en Rust (por ejemplo,
+      # importaciones grandes de ZIP de Letterboxd o CSVs de varios MB) cuando
+      # el resto del sistema de ficheros está en solo lectura.
       - /tmp
     security_opt:
       - no-new-privileges:true

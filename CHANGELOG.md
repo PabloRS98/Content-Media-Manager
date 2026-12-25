@@ -5,6 +5,16 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed (Media Catalog v2.0 — Rust rewrite)
+
+- Rewrote the backend and engine as a Rust workspace (`mc-core`, `mc-server`, `mc-desktop`) with bundled SQLite, `rustls-tls`, embedded templates/assets (`rust-embed`), and a built-in `--healthcheck` (no Python or `curl` in the Docker image).
+- Added native Tauri v2 desktop installers (Windows `.msi`/`.exe`, Linux `.deb`/`.AppImage`, macOS `.dmg`) with local embedded server mode, optional remote Docker mode, `sysinfo` game tracker, keyless GitHub Releases updater, and system tray.
+- Automatic, idempotent v1.0/v1.1 → v2.0 SQLite migrations with online pre-migration backup (`/data/backups/media-pre-v2.db`) and backfills for `rating_100`, `external_ids`, `consumos`, `webhook_token`, and game playtime.
+- Expanded to 7 media types (`libro`, `pelicula`, `serie`, `anime`, `manga`, `videojuego`, `podcast`) and 8 statuses with *Calma Editorial y Desplegables* UI, 5 WCAG AA themes (including mobile quick-switcher inside `Más ▾`), unified `Ctrl+K` palette with live external search and URL/ISBN detection, and responsive mobile polish (touch targets, horizontal scrollable tabs, 16 px inputs to avoid auto-zoom).
+- Added keyless providers (TVMaze, AniList, Steam Store 2:3, HowLongToBeat, full RSS 2.0/Atom + OPML podcasts, Wikipedia) plus guided BYOK wizard with live connection tests for TMDB, RAWG, IGDB, Google Books, Steam import/auto-sync, RetroAchievements, Trakt, and Telegram.
+- Added rewatches (`consumos`), quotes, reading sessions, annual goals, ranked/smart/shared household lists, per-episode notes/ratings/`<audio>`, Undo toasts, duplicate detector/merger, 365-day heatmap, 7-column monthly calendar + `.ics`, *Wrapped* PNG summary, Letterboxd `.zip` import, Plex/Jellyfin webhooks, and differential Docker ↔ Desktop sync.
+- Removed legacy Python v1 application files, updated `.github/dependabot.yml` from `pip` to `cargo`, and updated GitHub Actions SHAs across CI and Release workflows (superseding Dependabot PRs #68–#72, #77, #78).
+
 ## [1.1.0] — 2026-10-28
 
 The redesign plus the second and third technical audits. Findings are

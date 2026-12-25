@@ -84,7 +84,11 @@ pub fn backup_connection_to(conn: &Connection, dest: &Path) -> Result<()> {
 }
 
 /// Backup diario rotativo manteniendo los últimos `keep` archivos `media-YYYY-MM-DD.db`.
-pub fn backup_database(conn: &Connection, backups_dir: &Path, keep: usize) -> Result<std::path::PathBuf> {
+pub fn backup_database(
+    conn: &Connection,
+    backups_dir: &Path,
+    keep: usize,
+) -> Result<std::path::PathBuf> {
     fs::create_dir_all(backups_dir)?;
     let today = Utc::now().format("%Y-%m-%d").to_string();
     let dest = backups_dir.join(format!("media-{today}.db"));
@@ -346,43 +350,108 @@ fn create_v2_tables(conn: &Connection) -> Result<()> {
 
 fn add_v2_columns(conn: &Connection) -> Result<()> {
     // usuarios
-    add_column_if_missing(conn, "usuarios", "sesion_version", "INTEGER NOT NULL DEFAULT 0")?;
-    add_column_if_missing(conn, "usuarios", "idioma_preferido", "VARCHAR(10) NOT NULL DEFAULT 'es'")?;
-    add_column_if_missing(conn, "usuarios", "escala_nota", "VARCHAR(20) NOT NULL DEFAULT 'stars_5'")?;
-    add_column_if_missing(conn, "usuarios", "tema", "VARCHAR(30) NOT NULL DEFAULT 'vintage-dark'")?;
-    add_column_if_missing(conn, "usuarios", "compartir_actividad_casa", "BOOLEAN NOT NULL DEFAULT 1")?;
-    add_column_if_missing(conn, "usuarios", "anti_spoiler_episodios", "BOOLEAN NOT NULL DEFAULT 1")?;
+    add_column_if_missing(
+        conn,
+        "usuarios",
+        "sesion_version",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
+    add_column_if_missing(
+        conn,
+        "usuarios",
+        "idioma_preferido",
+        "VARCHAR(10) NOT NULL DEFAULT 'es'",
+    )?;
+    add_column_if_missing(
+        conn,
+        "usuarios",
+        "escala_nota",
+        "VARCHAR(20) NOT NULL DEFAULT 'stars_5'",
+    )?;
+    add_column_if_missing(
+        conn,
+        "usuarios",
+        "tema",
+        "VARCHAR(30) NOT NULL DEFAULT 'vintage-dark'",
+    )?;
+    add_column_if_missing(
+        conn,
+        "usuarios",
+        "compartir_actividad_casa",
+        "BOOLEAN NOT NULL DEFAULT 1",
+    )?;
+    add_column_if_missing(
+        conn,
+        "usuarios",
+        "anti_spoiler_episodios",
+        "BOOLEAN NOT NULL DEFAULT 1",
+    )?;
     add_column_if_missing(conn, "usuarios", "webhook_token", "VARCHAR(64)")?;
     add_column_if_missing(conn, "usuarios", "telegram_chat_id", "VARCHAR(64)")?;
 
     // media_items (incluyendo columnas que podrían faltar en v1.0.0)
-    add_column_if_missing(conn, "media_items", "usuario_id", "INTEGER NOT NULL DEFAULT 1")?;
+    add_column_if_missing(
+        conn,
+        "media_items",
+        "usuario_id",
+        "INTEGER NOT NULL DEFAULT 1",
+    )?;
     add_column_if_missing(conn, "media_items", "started_at", "DATE")?;
     add_column_if_missing(conn, "media_items", "plataforma", "VARCHAR(60)")?;
     add_column_if_missing(conn, "media_items", "saga", "VARCHAR(120)")?;
     add_column_if_missing(conn, "media_items", "tmdb_collection_id", "INTEGER")?;
     add_column_if_missing(conn, "media_items", "release_date", "DATE")?;
-    add_column_if_missing(conn, "media_items", "release_notified", "BOOLEAN NOT NULL DEFAULT 0")?;
+    add_column_if_missing(
+        conn,
+        "media_items",
+        "release_notified",
+        "BOOLEAN NOT NULL DEFAULT 0",
+    )?;
     add_column_if_missing(conn, "media_items", "runtime_minutes", "INTEGER")?;
     add_column_if_missing(conn, "media_items", "page_count", "INTEGER")?;
     add_column_if_missing(conn, "media_items", "hltb_hours", "FLOAT")?;
     add_column_if_missing(conn, "media_items", "cast", "TEXT")?;
-    add_column_if_missing(conn, "media_items", "priority", "VARCHAR(10) NOT NULL DEFAULT 'media'")?;
+    add_column_if_missing(
+        conn,
+        "media_items",
+        "priority",
+        "VARCHAR(10) NOT NULL DEFAULT 'media'",
+    )?;
     add_column_if_missing(conn, "media_items", "cover_checked_at", "DATETIME")?;
 
     // columnas nuevas v2
     add_column_if_missing(conn, "media_items", "original_title", "VARCHAR(255)")?;
     add_column_if_missing(conn, "media_items", "language", "VARCHAR(20)")?;
-    add_column_if_missing(conn, "media_items", "title_locked", "BOOLEAN NOT NULL DEFAULT 0")?;
+    add_column_if_missing(
+        conn,
+        "media_items",
+        "title_locked",
+        "BOOLEAN NOT NULL DEFAULT 0",
+    )?;
     add_column_if_missing(conn, "media_items", "rating_100", "INTEGER")?;
     add_column_if_missing(conn, "media_items", "public_rating", "FLOAT")?;
-    add_column_if_missing(conn, "media_items", "is_favorite", "BOOLEAN NOT NULL DEFAULT 0")?;
+    add_column_if_missing(
+        conn,
+        "media_items",
+        "is_favorite",
+        "BOOLEAN NOT NULL DEFAULT 0",
+    )?;
     add_column_if_missing(conn, "media_items", "review", "TEXT NOT NULL DEFAULT ''")?;
-    add_column_if_missing(conn, "media_items", "has_spoilers", "BOOLEAN NOT NULL DEFAULT 0")?;
+    add_column_if_missing(
+        conn,
+        "media_items",
+        "has_spoilers",
+        "BOOLEAN NOT NULL DEFAULT 0",
+    )?;
     add_column_if_missing(conn, "media_items", "cover_local", "VARCHAR(255)")?;
     add_column_if_missing(conn, "media_items", "saga_order", "INTEGER")?;
     add_column_if_missing(conn, "media_items", "airing_status", "VARCHAR(30)")?;
-    add_column_if_missing(conn, "media_items", "include_specials", "BOOLEAN NOT NULL DEFAULT 0")?;
+    add_column_if_missing(
+        conn,
+        "media_items",
+        "include_specials",
+        "BOOLEAN NOT NULL DEFAULT 0",
+    )?;
     add_column_if_missing(conn, "media_items", "book_format", "VARCHAR(20)")?;
     add_column_if_missing(conn, "media_items", "audiobook_minutes", "INTEGER")?;
     add_column_if_missing(conn, "media_items", "isbn", "VARCHAR(32)")?;
@@ -399,7 +468,12 @@ fn add_v2_columns(conn: &Connection) -> Result<()> {
     add_column_if_missing(conn, "media_items", "achievements_unlocked", "INTEGER")?;
     add_column_if_missing(conn, "media_items", "achievements_total", "INTEGER")?;
     add_column_if_missing(conn, "media_items", "exe_process_name", "VARCHAR(120)")?;
-    add_column_if_missing(conn, "media_items", "is_single_episode", "BOOLEAN NOT NULL DEFAULT 0")?;
+    add_column_if_missing(
+        conn,
+        "media_items",
+        "is_single_episode",
+        "BOOLEAN NOT NULL DEFAULT 0",
+    )?;
     add_column_if_missing(conn, "media_items", "parent_podcast_title", "VARCHAR(255)")?;
 
     // episodes
@@ -412,7 +486,12 @@ fn add_v2_columns(conn: &Connection) -> Result<()> {
     add_column_if_missing(conn, "listas", "description", "TEXT NOT NULL DEFAULT ''")?;
     add_column_if_missing(conn, "listas", "is_ranked", "BOOLEAN NOT NULL DEFAULT 0")?;
     add_column_if_missing(conn, "listas", "smart_filter_json", "TEXT")?;
-    add_column_if_missing(conn, "listas", "is_shared_house", "BOOLEAN NOT NULL DEFAULT 0")?;
+    add_column_if_missing(
+        conn,
+        "listas",
+        "is_shared_house",
+        "BOOLEAN NOT NULL DEFAULT 0",
+    )?;
     add_column_if_missing(conn, "listas", "filtro_estado", "VARCHAR(20)")?;
     add_column_if_missing(conn, "listas", "usuario_id", "INTEGER NOT NULL DEFAULT 1")?;
 

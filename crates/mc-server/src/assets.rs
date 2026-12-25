@@ -82,10 +82,7 @@ pub fn is_safe_basename(filename: &str) -> bool {
         && !filename.starts_with('.')
 }
 
-pub async fn serve_cover(
-    State(state): State<AppState>,
-    Path(filename): Path<String>,
-) -> Response {
+pub async fn serve_cover(State(state): State<AppState>, Path(filename): Path<String>) -> Response {
     if !is_safe_basename(&filename) {
         return (StatusCode::BAD_REQUEST, "Nombre de archivo inválido").into_response();
     }

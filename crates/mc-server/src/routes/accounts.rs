@@ -5,16 +5,16 @@ use axum::{
     Form, Json,
 };
 use mc_core::auth::{client_ip, hash_password, sign_session, verify_password};
-use std::net::SocketAddr;
 use mc_core::config::{
-    detect_provider_from_key_or_url, provider_assistant_catalog, set_setting_kv,
-    BootstrapConfig, ConnectionMode,
+    detect_provider_from_key_or_url, provider_assistant_catalog, set_setting_kv, BootstrapConfig,
+    ConnectionMode,
 };
 use mc_core::models::EscalaNota;
 use mc_core::repo::{create_usuario, list_usuarios};
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashMap;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::str::FromStr;
 use uuid::Uuid;
@@ -362,19 +362,31 @@ pub async fn ajustes_claves_probar(
     let val = form.value.unwrap_or_default().trim().to_string();
     let ok_msg = match form.provider.as_str() {
         "tmdb" => {
-            let key = if val.is_empty() { &cfg.tmdb_api_key } else { &val };
+            let key = if val.is_empty() {
+                &cfg.tmdb_api_key
+            } else {
+                &val
+            };
             mc_core::providers::tmdb::test_connection(key)
                 .await
                 .map(|_| "TMDB conectado correctamente")
         }
         "rawg" => {
-            let key = if val.is_empty() { &cfg.rawg_api_key } else { &val };
+            let key = if val.is_empty() {
+                &cfg.rawg_api_key
+            } else {
+                &val
+            };
             mc_core::providers::igdb_rawg::rawg_test_connection(key)
                 .await
                 .map(|_| "RAWG conectado correctamente")
         }
         "steam" => {
-            let key = if val.is_empty() { &cfg.steam_api_key } else { &val };
+            let key = if val.is_empty() {
+                &cfg.steam_api_key
+            } else {
+                &val
+            };
             mc_core::providers::steam_user::test_connection(key, &cfg.steam_id)
                 .await
                 .map(|_| "Steam conectado correctamente")
@@ -395,12 +407,9 @@ pub async fn ajustes_claves_probar(
             } else {
                 &val
             };
-            mc_core::providers::retroachievements::test_connection(
-                &cfg.retroachievements_user,
-                key,
-            )
-            .await
-            .map(|_| "RetroAchievements conectado correctamente")
+            mc_core::providers::retroachievements::test_connection(&cfg.retroachievements_user, key)
+                .await
+                .map(|_| "RetroAchievements conectado correctamente")
         }
         "telegram" => {
             let tok = if val.is_empty() {
@@ -536,7 +545,10 @@ pub async fn ajustes_password(
     }
     state.login_limiter.record_success(&rl_key);
 
-    let remove_pw = matches!(form.quitar.as_deref(), Some("1") | Some("on") | Some("true"));
+    let remove_pw = matches!(
+        form.quitar.as_deref(),
+        Some("1") | Some("on") | Some("true")
+    );
     let new_hash = if remove_pw {
         None
     } else {

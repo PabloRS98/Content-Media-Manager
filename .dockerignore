@@ -1,11 +1,5 @@
 # Build artifacts & caches
 target/
-.venv*/
-venv/
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.ruff_cache/
 scratch/
 
 # VCS & CI
@@ -25,18 +19,10 @@ preview-data/
 *.db-shm
 *.db-journal
 
-# Legacy Python app & non-runtime files
-app/
-tests/
-migrations/
-alembic.ini
+# Non-runtime files
 docs/
-scripts-legacy/
 *.md
 LICENSE
-requirements*.txt
-requirements*.in
-pyproject.toml
 docker-compose*.yml
 .vscode/
 .idea/

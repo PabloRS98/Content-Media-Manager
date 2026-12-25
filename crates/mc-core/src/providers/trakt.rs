@@ -39,5 +39,8 @@ pub async fn fetch_watched_movies(client_id: &str, access_token: &str) -> Result
         .map_err(|e| McError::Network(e.to_string()))?;
     resp.json::<Vec<Value>>()
         .await
-        .map_err(|e| McError::Provider { provider: "trakt".into(), message: e.to_string() })
+        .map_err(|e| McError::Provider {
+            provider: "trakt".into(),
+            message: e.to_string(),
+        })
 }

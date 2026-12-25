@@ -48,18 +48,33 @@ pub async fn fetch_recent_games(user: &str, api_key: &str) -> Result<Vec<RaGameP
         .send()
         .await
         .map_err(|e| McError::Network(e.to_string()))?;
-    let arr: Vec<Value> = resp
-        .json()
-        .await
-        .map_err(|e| McError::Provider { provider: "retroachievements".into(), message: e.to_string() })?;
+    let arr: Vec<Value> = resp.json().await.map_err(|e| McError::Provider {
+        provider: "retroachievements".into(),
+        message: e.to_string(),
+    })?;
     let out = arr
         .into_iter()
         .map(|g| RaGameProgress {
-            game_id: g.get("GameID").and_then(|v| v.as_i64()).map(|n| n.to_string()).unwrap_or_default(),
-            title: g.get("Title").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            console: g.get("ConsoleName").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            game_id: g
+                .get("GameID")
+                .and_then(|v| v.as_i64())
+                .map(|n| n.to_string())
+                .unwrap_or_default(),
+            title: g
+                .get("Title")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            console: g
+                .get("ConsoleName")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
             unlocked: g.get("NumAchieved").and_then(|v| v.as_i64()).unwrap_or(0),
-            total: g.get("NumPossibleAchievements").and_then(|v| v.as_i64()).unwrap_or(0),
+            total: g
+                .get("NumPossibleAchievements")
+                .and_then(|v| v.as_i64())
+                .unwrap_or(0),
         })
         .collect();
     Ok(out)

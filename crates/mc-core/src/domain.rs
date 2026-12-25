@@ -98,7 +98,11 @@ pub fn recommend_local(
         });
     }
 
-    scored.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+    scored.sort_by(|a, b| {
+        b.score
+            .partial_cmp(&a.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     scored.truncate(limit);
     Ok(scored)
 }
@@ -211,7 +215,9 @@ pub fn compute_activity_stats(
 
     let heatmap_365 = (0..365)
         .map(|offset| {
-            let d = (start_day + Duration::days(offset)).format("%Y-%m-%d").to_string();
+            let d = (start_day + Duration::days(offset))
+                .format("%Y-%m-%d")
+                .to_string();
             let count = *day_counts.get(&d).unwrap_or(&0);
             HeatmapDay { date: d, count }
         })
@@ -278,8 +284,18 @@ pub fn generate_ical(conn: &Connection, usuario_id: i64, calendar_name: &str) ->
                 lines.push("BEGIN:VEVENT".to_string());
                 lines.push(format!("UID:ep-{eid}@media-catalog"));
                 lines.push(format!("DTSTAMP:{dtstamp}"));
-                lines.push(format!("DTSTART;VALUE=DATE:{:04}{:02}{:02}", d.year(), d.month(), d.day()));
-                lines.push(format!("DTEND;VALUE=DATE:{:04}{:02}{:02}", next_d.year(), next_d.month(), next_d.day()));
+                lines.push(format!(
+                    "DTSTART;VALUE=DATE:{:04}{:02}{:02}",
+                    d.year(),
+                    d.month(),
+                    d.day()
+                ));
+                lines.push(format!(
+                    "DTEND;VALUE=DATE:{:04}{:02}{:02}",
+                    next_d.year(),
+                    next_d.month(),
+                    next_d.day()
+                ));
                 lines.push(format!("SUMMARY:{}", ical_escape(&summary)));
                 lines.push("END:VEVENT".to_string());
             }
@@ -308,8 +324,18 @@ pub fn generate_ical(conn: &Connection, usuario_id: i64, calendar_name: &str) ->
                 lines.push("BEGIN:VEVENT".to_string());
                 lines.push(format!("UID:item-{id}@media-catalog"));
                 lines.push(format!("DTSTAMP:{dtstamp}"));
-                lines.push(format!("DTSTART;VALUE=DATE:{:04}{:02}{:02}", d.year(), d.month(), d.day()));
-                lines.push(format!("DTEND;VALUE=DATE:{:04}{:02}{:02}", next_d.year(), next_d.month(), next_d.day()));
+                lines.push(format!(
+                    "DTSTART;VALUE=DATE:{:04}{:02}{:02}",
+                    d.year(),
+                    d.month(),
+                    d.day()
+                ));
+                lines.push(format!(
+                    "DTEND;VALUE=DATE:{:04}{:02}{:02}",
+                    next_d.year(),
+                    next_d.month(),
+                    next_d.day()
+                ));
                 lines.push(format!("SUMMARY:Estreno ({mt}): {}", ical_escape(&title)));
                 lines.push("END:VEVENT".to_string());
             }

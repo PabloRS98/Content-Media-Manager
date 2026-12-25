@@ -11,19 +11,27 @@ pub async fn search(query: &str, limit: usize) -> Result<Vec<ProviderSearchResul
         .send()
         .await
         .map_err(|e| McError::Network(e.to_string()))?;
-    let json: Value = resp
-        .json()
-        .await
-        .map_err(|e| McError::Provider { provider: "openlibrary".into(), message: e.to_string() })?;
+    let json: Value = resp.json().await.map_err(|e| McError::Provider {
+        provider: "openlibrary".into(),
+        message: e.to_string(),
+    })?;
 
     let mut out = Vec::new();
     if let Some(docs) = json.get("docs").and_then(|v| v.as_array()) {
         for d in docs.iter().take(limit) {
-            let key = d.get("key").and_then(|v| v.as_str()).unwrap_or("").trim_start_matches("/works/");
+            let key = d
+                .get("key")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim_start_matches("/works/");
             if key.is_empty() {
                 continue;
             }
-            let title = d.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let title = d
+                .get("title")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             if title.is_empty() {
                 continue;
             }
@@ -72,11 +80,14 @@ pub async fn fetch_by_isbn(isbn: &str) -> Result<Option<ProviderDetails>> {
     if !resp.status().is_success() {
         return Ok(None);
     }
-    let json: Value = resp
-        .json()
-        .await
-        .map_err(|e| McError::Provider { provider: "openlibrary".into(), message: e.to_string() })?;
-    let title = json.get("title").and_then(|v| v.as_str()).map(|s| s.to_string());
+    let json: Value = resp.json().await.map_err(|e| McError::Provider {
+        provider: "openlibrary".into(),
+        message: e.to_string(),
+    })?;
+    let title = json
+        .get("title")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
     let cover_url = json
         .get("covers")
         .and_then(|v| v.as_array())

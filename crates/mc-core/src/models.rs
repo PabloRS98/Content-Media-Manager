@@ -39,7 +39,10 @@ impl MediaType {
     }
 
     pub fn is_episodic(&self) -> bool {
-        matches!(self, MediaType::Serie | MediaType::Anime | MediaType::Podcast)
+        matches!(
+            self,
+            MediaType::Serie | MediaType::Anime | MediaType::Podcast
+        )
     }
 
     pub fn label_es(&self) -> &'static str {
@@ -525,7 +528,11 @@ pub struct Episode {
 
 impl Episode {
     pub fn is_aired(&self, today: NaiveDate) -> bool {
-        match self.air_date.as_deref().and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()) {
+        match self
+            .air_date
+            .as_deref()
+            .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
+        {
             Some(d) => d <= today,
             None => true,
         }
@@ -759,7 +766,13 @@ mod tests {
         assert!(MediaType::Podcast.is_episodic());
         assert!(!MediaType::Libro.is_episodic());
         assert!(!MediaType::Manga.is_episodic());
-        assert_eq!(MediaType::Libro.estado_label(MediaStatus::Completado), "Leído");
-        assert_eq!(MediaType::Pelicula.estado_label(MediaStatus::Completado), "Vista");
+        assert_eq!(
+            MediaType::Libro.estado_label(MediaStatus::Completado),
+            "Leído"
+        );
+        assert_eq!(
+            MediaType::Pelicula.estado_label(MediaStatus::Completado),
+            "Vista"
+        );
     }
 }

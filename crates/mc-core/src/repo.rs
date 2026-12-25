@@ -121,10 +121,16 @@ pub fn get_usuario(conn: &Connection, id: i64) -> Result<Option<Usuario>> {
     Ok(u)
 }
 
-pub fn create_usuario(conn: &Connection, nombre: &str, password_hash: Option<&str>) -> Result<Usuario> {
+pub fn create_usuario(
+    conn: &Connection,
+    nombre: &str,
+    password_hash: Option<&str>,
+) -> Result<Usuario> {
     let nombre = nombre.trim();
     if nombre.is_empty() {
-        return Err(McError::Validation("El nombre de usuario no puede estar vacío".into()));
+        return Err(McError::Validation(
+            "El nombre de usuario no puede estar vacío".into(),
+        ));
     }
     let token = Uuid::new_v4().simple().to_string();
     conn.execute(
@@ -430,7 +436,11 @@ pub fn enrich_item(
     }
 
     let new_title = if overwrite_title && !existing.title_locked {
-        details.title.as_deref().filter(|s| !s.trim().is_empty()).unwrap_or(&existing.title)
+        details
+            .title
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(&existing.title)
     } else {
         &existing.title
     };
@@ -515,14 +525,24 @@ pub fn get_item_generos(conn: &Connection, item_id: i64) -> Result<Vec<String>> 
 }
 
 pub fn set_item_generos(conn: &Connection, item_id: i64, generos: &[String]) -> Result<()> {
-    conn.execute("DELETE FROM media_item_generos WHERE media_item_id = ?1", params![item_id])?;
+    conn.execute(
+        "DELETE FROM media_item_generos WHERE media_item_id = ?1",
+        params![item_id],
+    )?;
     for g in generos {
         let name = g.trim();
         if name.is_empty() {
             continue;
         }
-        conn.execute("INSERT OR IGNORE INTO generos (nombre) VALUES (?1)", params![name])?;
-        let gid: i64 = conn.query_row("SELECT id FROM generos WHERE nombre = ?1", params![name], |r| r.get(0))?;
+        conn.execute(
+            "INSERT OR IGNORE INTO generos (nombre) VALUES (?1)",
+            params![name],
+        )?;
+        let gid: i64 = conn.query_row(
+            "SELECT id FROM generos WHERE nombre = ?1",
+            params![name],
+            |r| r.get(0),
+        )?;
         conn.execute(
             "INSERT OR IGNORE INTO media_item_generos (media_item_id, genero_id) VALUES (?1, ?2)",
             params![item_id, gid],
@@ -533,7 +553,12 @@ pub fn set_item_generos(conn: &Connection, item_id: i64, generos: &[String]) -> 
 
 pub fn list_generos(conn: &Connection) -> Result<Vec<Genero>> {
     let mut stmt = conn.prepare("SELECT id, nombre FROM generos ORDER BY nombre ASC")?;
-    let rows = stmt.query_map([], |r| Ok(Genero { id: r.get(0)?, nombre: r.get(1)? }))?;
+    let rows = stmt.query_map([], |r| {
+        Ok(Genero {
+            id: r.get(0)?,
+            nombre: r.get(1)?,
+        })
+    })?;
     Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
 }
 
@@ -548,14 +573,23 @@ pub fn get_item_tags(conn: &Connection, item_id: i64) -> Result<Vec<String>> {
 }
 
 pub fn set_item_tags(conn: &Connection, item_id: i64, tags: &[String]) -> Result<()> {
-    conn.execute("DELETE FROM media_item_tags WHERE media_item_id = ?1", params![item_id])?;
+    conn.execute(
+        "DELETE FROM media_item_tags WHERE media_item_id = ?1",
+        params![item_id],
+    )?;
     for t in tags {
         let name = t.trim().to_lowercase();
         if name.is_empty() {
             continue;
         }
-        conn.execute("INSERT OR IGNORE INTO tags (name) VALUES (?1)", params![name])?;
-        let tid: i64 = conn.query_row("SELECT id FROM tags WHERE name = ?1", params![name], |r| r.get(0))?;
+        conn.execute(
+            "INSERT OR IGNORE INTO tags (name) VALUES (?1)",
+            params![name],
+        )?;
+        let tid: i64 =
+            conn.query_row("SELECT id FROM tags WHERE name = ?1", params![name], |r| {
+                r.get(0)
+            })?;
         conn.execute(
             "INSERT OR IGNORE INTO media_item_tags (media_item_id, tag_id) VALUES (?1, ?2)",
             params![item_id, tid],
@@ -566,7 +600,12 @@ pub fn set_item_tags(conn: &Connection, item_id: i64, tags: &[String]) -> Result
 
 pub fn list_tags(conn: &Connection) -> Result<Vec<Tag>> {
     let mut stmt = conn.prepare("SELECT id, name FROM tags ORDER BY name ASC")?;
-    let rows = stmt.query_map([], |r| Ok(Tag { id: r.get(0)?, name: r.get(1)? }))?;
+    let rows = stmt.query_map([], |r| {
+        Ok(Tag {
+            id: r.get(0)?,
+            name: r.get(1)?,
+        })
+    })?;
     Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
 }
 
@@ -656,7 +695,8 @@ pub fn compute_episode_stats(
         } else {
             if stats.next_episode_id.is_none() {
                 stats.next_episode_id = Some(ep.id);
-                stats.next_episode_label = Some(format!("T{}E{}", ep.season_number, ep.episode_number));
+                stats.next_episode_label =
+                    Some(format!("T{}E{}", ep.season_number, ep.episode_number));
                 stats.next_episode_air_date = ep.air_date.clone();
             }
             if is_aired {
@@ -696,7 +736,10 @@ pub fn toggle_episode_watched(
 
     let stats = compute_episode_stats(conn, item_id, include_specials)?;
     let still_airing = matches!(
-        airing_status.as_deref().map(|s| s.to_lowercase()).as_deref(),
+        airing_status
+            .as_deref()
+            .map(|s| s.to_lowercase())
+            .as_deref(),
         Some("airing") | Some("renewed") | Some("returning series") | Some("releasing")
     );
     let new_status = if stats.aired > 0 && stats.aired_watched >= stats.aired {
@@ -1088,7 +1131,11 @@ pub fn push_undo_action(
     Ok(conn.last_insert_rowid())
 }
 
-pub fn pop_undo_action(conn: &Connection, usuario_id: i64, action_id: Option<i64>) -> Result<Option<UndoAction>> {
+pub fn pop_undo_action(
+    conn: &Connection,
+    usuario_id: i64,
+    action_id: Option<i64>,
+) -> Result<Option<UndoAction>> {
     let row = match action_id {
         Some(id) => conn
             .query_row(
@@ -1238,7 +1285,9 @@ pub fn query_catalog(conn: &Connection, usuario_id: i64, cq: &CatalogQuery) -> R
 
     let where_sql = clauses.join(" AND ");
     let count_sql = format!("SELECT COUNT(*) FROM media_items m WHERE {where_sql}");
-    let total: i64 = conn.query_row(&count_sql, rusqlite::params_from_iter(vals.iter()), |r| r.get(0))?;
+    let total: i64 = conn.query_row(&count_sql, rusqlite::params_from_iter(vals.iter()), |r| {
+        r.get(0)
+    })?;
 
     let order_col = match cq.sort_by.as_deref() {
         Some("title") => "LOWER(m.title)",
@@ -1282,7 +1331,11 @@ pub fn sagas_summary(conn: &Connection, usuario_id: i64) -> Result<Vec<(String, 
          ORDER BY total DESC, saga ASC",
     )?;
     let rows = stmt.query_map(params![usuario_id], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, i64>(1)?,
+            r.get::<_, i64>(2)?,
+        ))
     })?;
     Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
 }
@@ -1302,7 +1355,9 @@ pub fn count_by_status(conn: &Connection, usuario_id: i64) -> Result<HashMap<Str
     let mut stmt = conn.prepare(
         "SELECT status, COUNT(*) FROM media_items WHERE usuario_id = ?1 GROUP BY status",
     )?;
-    let rows = stmt.query_map(params![usuario_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+    let rows = stmt.query_map(params![usuario_id], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+    })?;
     let mut map = HashMap::new();
     for r in rows {
         let (k, v) = r?;

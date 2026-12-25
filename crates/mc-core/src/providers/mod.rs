@@ -35,7 +35,9 @@ fn clean_isbn(raw: &str) -> Option<String> {
         .chars()
         .filter(|c| c.is_ascii_digit() || *c == 'X' || *c == 'x')
         .collect();
-    if digits.len() == 10 || (digits.len() == 13 && (digits.starts_with("978") || digits.starts_with("979"))) {
+    if digits.len() == 10
+        || (digits.len() == 13 && (digits.starts_with("978") || digits.starts_with("979")))
+    {
         Some(digits.to_uppercase())
     } else {
         None
@@ -58,15 +60,12 @@ pub fn detect_input(raw: &str) -> DetectedInput {
     static RE_ANILIST: OnceLock<Regex> = OnceLock::new();
 
     let re_imdb = RE_IMDB.get_or_init(|| Regex::new(r"(?i)\b(tt\d{6,10})\b").unwrap());
-    let re_tmdb = RE_TMDB.get_or_init(|| {
-        Regex::new(r"(?i)themoviedb\.org/(movie|tv)/(\d+)").unwrap()
-    });
-    let re_steam = RE_STEAM.get_or_init(|| {
-        Regex::new(r"(?i)store\.steampowered\.com/app/(\d+)").unwrap()
-    });
-    let re_anilist = RE_ANILIST.get_or_init(|| {
-        Regex::new(r"(?i)anilist\.co/(anime|manga)/(\d+)").unwrap()
-    });
+    let re_tmdb =
+        RE_TMDB.get_or_init(|| Regex::new(r"(?i)themoviedb\.org/(movie|tv)/(\d+)").unwrap());
+    let re_steam =
+        RE_STEAM.get_or_init(|| Regex::new(r"(?i)store\.steampowered\.com/app/(\d+)").unwrap());
+    let re_anilist =
+        RE_ANILIST.get_or_init(|| Regex::new(r"(?i)anilist\.co/(anime|manga)/(\d+)").unwrap());
 
     if let Some(caps) = re_tmdb.captures(s) {
         let mt = if caps[1].eq_ignore_ascii_case("tv") {
@@ -95,7 +94,9 @@ pub fn detect_input(raw: &str) -> DetectedInput {
             id: caps[2].to_string(),
         };
     }
-    if s.to_lowercase().contains("imdb.com") || (s.starts_with("tt") && s.len() >= 8 && s[2..].chars().all(|c| c.is_ascii_digit())) {
+    if s.to_lowercase().contains("imdb.com")
+        || (s.starts_with("tt") && s.len() >= 8 && s[2..].chars().all(|c| c.is_ascii_digit()))
+    {
         if let Some(caps) = re_imdb.captures(s) {
             return DetectedInput::Imdb {
                 id: caps[1].to_lowercase(),
@@ -112,7 +113,9 @@ pub fn detect_input(raw: &str) -> DetectedInput {
     {
         return DetectedInput::RssUrl { url: s.to_string() };
     }
-    if s.chars().all(|c| c.is_ascii_digit() || c == '-' || c == ' ' || c == 'X' || c == 'x') {
+    if s.chars()
+        .all(|c| c.is_ascii_digit() || c == '-' || c == ' ' || c == 'X' || c == 'x')
+    {
         if let Some(isbn) = clean_isbn(s) {
             return DetectedInput::Isbn { isbn };
         }
@@ -126,7 +129,10 @@ pub fn detect_input(raw: &str) -> DetectedInput {
 pub fn parse_partial_year(s: &str) -> Option<i64> {
     let trimmed = s.trim();
     if trimmed.len() >= 4 {
-        trimmed[..4].parse::<i64>().ok().filter(|y| (1000..=2100).contains(y))
+        trimmed[..4]
+            .parse::<i64>()
+            .ok()
+            .filter(|y| (1000..=2100).contains(y))
     } else {
         None
     }

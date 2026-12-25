@@ -351,7 +351,8 @@ async fn all_screens_htmx_microactions_undo_lists_ical_webhooks_and_sync() {
 
 #[tokio::test]
 async fn auto_login_on_prod_db_snapshot() {
-    let prod = Path::new("/home/pablors/.gemini/antigravity-cli/scratch/prod-snapshot/media-prod-copy.db");
+    let prod =
+        Path::new("/home/pablors/.gemini/antigravity-cli/scratch/prod-snapshot/media-prod-copy.db");
     if !prod.exists() {
         return;
     }
@@ -402,12 +403,16 @@ async fn block4_genre_isolation_by_account() {
                     ..Default::default()
                 },
             )?;
-            let gid: i64 = c.query_row("SELECT id FROM generos WHERE nombre = 'Drama'", [], |r| r.get(0))?;
+            let gid: i64 =
+                c.query_row("SELECT id FROM generos WHERE nombre = 'Drama'", [], |r| {
+                    r.get(0)
+                })?;
             Ok((ua, ub, gid))
         })
         .unwrap();
 
-    let tok_a = mc_core::auth::sign_session(ua.id, ua.sesion_version, &state.session_secret).unwrap();
+    let tok_a =
+        mc_core::auth::sign_session(ua.id, ua.sesion_version, &state.session_secret).unwrap();
     let app = build_app(state.clone()).await;
 
     let resp = app
@@ -416,7 +421,9 @@ async fn block4_genre_isolation_by_account() {
                 .header("sec-fetch-site", "same-origin")
                 .header(header::COOKIE, format!("media_catalog_sesion={tok_a}"))
                 .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-                .body(Body::from(format!("genero_id={drama_id}&nuevo_nombre=Drama+A")))
+                .body(Body::from(format!(
+                    "genero_id={drama_id}&nuevo_nombre=Drama+A"
+                )))
                 .unwrap(),
         )
         .await
@@ -609,7 +616,8 @@ async fn block4_login_rate_limiter_and_password_change() {
     assert_eq!(resp.status(), StatusCode::TOO_MANY_REQUESTS);
 
     // Cambio de contraseña incrementa sesion_version
-    let tok = mc_core::auth::sign_session(user.id, user.sesion_version, &state.session_secret).unwrap();
+    let tok =
+        mc_core::auth::sign_session(user.id, user.sesion_version, &state.session_secret).unwrap();
     let resp = app
         .oneshot(
             Request::post("/ajustes/password")

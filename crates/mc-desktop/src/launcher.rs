@@ -61,8 +61,12 @@ pub fn build_settings_from_bootstrap(bootstrap: &BootstrapConfig) -> Result<AppS
         .to_string_lossy()
         .to_string();
 
-    fs::create_dir_all(&settings.data_dir)
-        .map_err(|e| format!("No se pudo crear data_dir {}: {e}", settings.data_dir.display()))?;
+    fs::create_dir_all(&settings.data_dir).map_err(|e| {
+        format!(
+            "No se pudo crear data_dir {}: {e}",
+            settings.data_dir.display()
+        )
+    })?;
     fs::create_dir_all(&settings.backups_dir).map_err(|e| {
         format!(
             "No se pudo crear backups_dir {}: {e}",

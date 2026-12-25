@@ -12,8 +12,13 @@ use std::path::{Path, PathBuf};
 pub enum ConnectionMode {
     #[default]
     Local,
-    RemoteDocker { url: String },
-    SyncDocker { url: String, token: String },
+    RemoteDocker {
+        url: String,
+    },
+    SyncDocker {
+        url: String,
+        token: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -154,12 +159,18 @@ impl Default for AppSettings {
 }
 
 fn env_str(key: &str, default: &str) -> String {
-    env::var(key).unwrap_or_else(|_| default.to_string()).trim().to_string()
+    env::var(key)
+        .unwrap_or_else(|_| default.to_string())
+        .trim()
+        .to_string()
 }
 
 fn env_bool(key: &str, default: bool) -> bool {
     match env::var(key) {
-        Ok(v) => matches!(v.trim().to_lowercase().as_str(), "1" | "true" | "yes" | "si" | "on"),
+        Ok(v) => matches!(
+            v.trim().to_lowercase().as_str(),
+            "1" | "true" | "yes" | "si" | "on"
+        ),
         Err(_) => default,
     }
 }
@@ -285,7 +296,9 @@ pub fn list_settings_kv(conn: &Connection) -> Result<HashMap<String, String>> {
         Ok(s) => s,
         Err(_) => return Ok(HashMap::new()),
     };
-    let rows = stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
+    let rows = stmt.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })?;
     let mut map = HashMap::new();
     for r in rows {
         let (k, v) = r?;
@@ -441,7 +454,11 @@ pub fn provider_assistant_catalog() -> Vec<ProviderAssistantEntry> {
             id: "trakt",
             name: "Trakt",
             needs_key: true,
-            env_keys: &["TRAKT_CLIENT_ID", "TRAKT_CLIENT_SECRET", "TRAKT_ACCESS_TOKEN"],
+            env_keys: &[
+                "TRAKT_CLIENT_ID",
+                "TRAKT_CLIENT_SECRET",
+                "TRAKT_ACCESS_TOKEN",
+            ],
             media_types: &["pelicula", "serie"],
             key_url: Some("https://trakt.tv/oauth/applications"),
             steps: &[
@@ -485,7 +502,9 @@ pub fn detect_provider_from_key_or_url(input: &str) -> Option<&'static str> {
         }
     }
     if s.len() == 32 && s.chars().all(|c| c.is_ascii_hexdigit()) {
-        if s.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_lowercase()) {
+        if s.chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_lowercase())
+        {
             return Some("steam");
         }
         return Some("tmdb");

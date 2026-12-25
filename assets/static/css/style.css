@@ -1901,6 +1901,9 @@ a.hsum:hover { border-color: var(--border-2); text-decoration: none; transform: 
 }
 .mc-mobile-btn.active { color: var(--accent-soft); }
 .mc-mobile-plus {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     width: 44px;
     height: 44px;
     border-radius: 50%;
@@ -2229,6 +2232,7 @@ dialog.mc-dialog::backdrop {
 .mc-card-more.open { opacity: 1; }
 @media (hover: none) {
     .mc-card-more { opacity: 0.92; }
+    .mc-card-more-btn { width: 38px; height: 38px; }
 }
 .mc-card-more-btn {
     width: 32px;
@@ -2527,6 +2531,22 @@ body.bulk-mode .mc-bulk-check { display: block; }
     .mc-detail-hero { grid-template-columns: 1fr; }
     .mc-detail-poster { max-width: 220px; }
     .mc-heatmap { grid-template-columns: repeat(26, minmax(0, 1fr)); }
+    .mc-input, .mc-select, .mc-textarea { font-size: 16px; }
+    .mc-tabs {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding-bottom: 4px;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+    }
+    .mc-tabs::-webkit-scrollbar { display: none; }
+    .mc-tab { flex-shrink: 0; }
+}
+
+@media (max-width: 600px) {
+    .mc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .mc-grid.size-s { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .mc-grid.size-l { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

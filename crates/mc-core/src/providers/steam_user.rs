@@ -19,7 +19,9 @@ pub async fn test_connection(api_key: &str, steam_id: &str) -> Result<()> {
 
 pub async fn fetch_owned_games(api_key: &str, steam_id: &str) -> Result<Vec<SteamOwnedGame>> {
     if api_key.trim().is_empty() || steam_id.trim().is_empty() {
-        return Err(McError::Validation("Faltan STEAM_API_KEY o STEAM_ID".into()));
+        return Err(McError::Validation(
+            "Faltan STEAM_API_KEY o STEAM_ID".into(),
+        ));
     }
     let client = default_http_client()?;
     let resp = client
@@ -39,18 +41,29 @@ pub async fn fetch_owned_games(api_key: &str, steam_id: &str) -> Result<Vec<Stea
             message: format!("HTTP {}", resp.status()),
         });
     }
-    let j: Value = resp
-        .json()
-        .await
-        .map_err(|e| McError::Provider { provider: "steam".into(), message: e.to_string() })?;
+    let j: Value = resp.json().await.map_err(|e| McError::Provider {
+        provider: "steam".into(),
+        message: e.to_string(),
+    })?;
     let mut out = Vec::new();
-    if let Some(games) = j.get("response").and_then(|r| r.get("games")).and_then(|v| v.as_array()) {
+    if let Some(games) = j
+        .get("response")
+        .and_then(|r| r.get("games"))
+        .and_then(|v| v.as_array())
+    {
         for g in games {
             let Some(app_id) = g.get("appid").and_then(|v| v.as_i64()) else {
                 continue;
             };
-            let name = g.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let mins = g.get("playtime_forever").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let name = g
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let mins = g
+                .get("playtime_forever")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.0);
             let id_str = app_id.to_string();
             out.push(SteamOwnedGame {
                 cover_url: vertical_cover_url(&id_str),
@@ -63,11 +76,7 @@ pub async fn fetch_owned_games(api_key: &str, steam_id: &str) -> Result<Vec<Stea
     Ok(out)
 }
 
-pub async fn fetch_achievements(
-    api_key: &str,
-    steam_id: &str,
-    app_id: &str,
-) -> Option<(i64, i64)> {
+pub async fn fetch_achievements(api_key: &str, steam_id: &str, app_id: &str) -> Option<(i64, i64)> {
     let client = default_http_client().ok()?;
     let resp = client
         .get("https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/")

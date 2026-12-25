@@ -176,7 +176,12 @@ pub fn client_ip(peer_ip: &str, x_forwarded_for: Option<&str>, has_proxy_config:
             };
             if is_trusted_proxy {
                 if let Some(xff) = x_forwarded_for {
-                    if let Some(first) = xff.split(',').next().map(str::trim).filter(|s| !s.is_empty()) {
+                    if let Some(first) = xff
+                        .split(',')
+                        .next()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
                         return first.to_string();
                     }
                 }
@@ -290,8 +295,17 @@ mod tests {
 
     #[test]
     fn client_ip_respects_proxy_flag() {
-        assert_eq!(client_ip("127.0.0.1", Some("203.0.113.5, 10.0.0.1"), true), "203.0.113.5");
-        assert_eq!(client_ip("127.0.0.1", Some("203.0.113.5"), false), "127.0.0.1");
-        assert_eq!(client_ip("198.51.100.7", Some("203.0.113.5"), true), "198.51.100.7");
+        assert_eq!(
+            client_ip("127.0.0.1", Some("203.0.113.5, 10.0.0.1"), true),
+            "203.0.113.5"
+        );
+        assert_eq!(
+            client_ip("127.0.0.1", Some("203.0.113.5"), false),
+            "127.0.0.1"
+        );
+        assert_eq!(
+            client_ip("198.51.100.7", Some("203.0.113.5"), true),
+            "198.51.100.7"
+        );
     }
 }

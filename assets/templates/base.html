@@ -159,6 +159,19 @@
             <a href="/estado" class="mc-nav-link">Estado</a>
             <a href="/cuentas" class="mc-nav-link">Cuentas</a>
         </div>
+        <details class="mc-accordion" style="margin-top:12px;">
+            <summary>
+                <span>Tema visual</span>
+                <span class="mc-acc-meta">5 temas</span>
+            </summary>
+            <div class="mc-accordion-body">
+                <div class="mc-row" style="gap:6px;">
+                    {% for t in themes %}
+                    <button type="button" class="mc-btn mc-btn-sm" data-set-theme="{{ t.id }}">{{ t.label }}</button>
+                    {% endfor %}
+                </div>
+            </div>
+        </details>
     </div>
 </dialog>
 

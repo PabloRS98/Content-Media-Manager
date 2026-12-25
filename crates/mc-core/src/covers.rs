@@ -86,8 +86,9 @@ mod tests {
     #[test]
     fn saves_and_resizes_valid_png_to_webp() {
         let tmp = tempfile::tempdir().unwrap();
-        let img: ImageBuffer<Rgb<u8>, Vec<u8>> =
-            ImageBuffer::from_fn(800, 1200, |x, y| Rgb([(x % 255) as u8, (y % 255) as u8, 120]));
+        let img: ImageBuffer<Rgb<u8>, Vec<u8>> = ImageBuffer::from_fn(800, 1200, |x, y| {
+            Rgb([(x % 255) as u8, (y % 255) as u8, 120])
+        });
         let mut png_bytes = Cursor::new(Vec::new());
         img.write_to(&mut png_bytes, ImageFormat::Png).unwrap();
         let name = save_cover_bytes(tmp.path(), png_bytes.get_ref()).unwrap();

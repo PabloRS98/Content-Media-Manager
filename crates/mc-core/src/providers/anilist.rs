@@ -30,7 +30,9 @@ pub fn parse_media_search(json: &Value, media_type: MediaType) -> Vec<ProviderSe
             continue;
         };
         let t_obj = m.get("title");
-        let title_en = t_obj.and_then(|t| t.get("english")).and_then(|v| v.as_str());
+        let title_en = t_obj
+            .and_then(|t| t.get("english"))
+            .and_then(|v| v.as_str());
         let title_romaji = t_obj.and_then(|t| t.get("romaji")).and_then(|v| v.as_str());
         let title_native = t_obj.and_then(|t| t.get("native")).and_then(|v| v.as_str());
         let title = title_en
@@ -89,7 +91,11 @@ pub fn parse_media_details(json: &Value, media_type: MediaType) -> Option<Provid
     let id = m.get("id")?.as_i64()?;
     let t_obj = m.get("title");
     let title = t_obj
-        .and_then(|t| t.get("english").or_else(|| t.get("romaji")).or_else(|| t.get("native")))
+        .and_then(|t| {
+            t.get("english")
+                .or_else(|| t.get("romaji"))
+                .or_else(|| t.get("native"))
+        })
         .and_then(|v| v.as_str())
         .map(String::from);
     let original_title = t_obj
@@ -106,7 +112,11 @@ pub fn parse_media_details(json: &Value, media_type: MediaType) -> Option<Provid
     let generos = m
         .get("genres")
         .and_then(|v| v.as_array())
-        .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect()
+        })
         .unwrap_or_default();
     let (progress_total, progress_unit, volumes_total) = if media_type == MediaType::Manga {
         (
@@ -145,11 +155,15 @@ pub fn parse_media_details(json: &Value, media_type: MediaType) -> Option<Provid
         media_type: Some(media_type),
         title,
         original_title,
-        year: m
-            .get("seasonYear")
-            .and_then(|v| v.as_i64())
-            .or_else(|| m.get("startDate").and_then(|d| d.get("year")).and_then(|v| v.as_i64())),
-        overview: m.get("description").and_then(|v| v.as_str()).map(strip_html),
+        year: m.get("seasonYear").and_then(|v| v.as_i64()).or_else(|| {
+            m.get("startDate")
+                .and_then(|d| d.get("year"))
+                .and_then(|v| v.as_i64())
+        }),
+        overview: m
+            .get("description")
+            .and_then(|v| v.as_str())
+            .map(strip_html),
         cover_url: m
             .get("coverImage")
             .and_then(|c| c.get("extraLarge").or_else(|| c.get("large")))
@@ -160,7 +174,10 @@ pub fn parse_media_details(json: &Value, media_type: MediaType) -> Option<Provid
         volumes_total,
         progress_total,
         progress_unit,
-        public_rating: m.get("averageScore").and_then(|v| v.as_f64()).map(|s| s / 10.0),
+        public_rating: m
+            .get("averageScore")
+            .and_then(|v| v.as_f64())
+            .map(|s| s / 10.0),
         airing_status,
         saga,
         ..Default::default()
@@ -205,10 +222,10 @@ pub async fn search(
         .send()
         .await
         .map_err(|e| McError::Network(e.to_string()))?;
-    let json: Value = resp
-        .json()
-        .await
-        .map_err(|e| McError::Provider { provider: "anilist".into(), message: e.to_string() })?;
+    let json: Value = resp.json().await.map_err(|e| McError::Provider {
+        provider: "anilist".into(),
+        message: e.to_string(),
+    })?;
     Ok(parse_media_search(&json, media_type))
 }
 
@@ -255,10 +272,10 @@ pub async fn fetch_details(id: i64, media_type: MediaType) -> Result<Option<Prov
     if !resp.status().is_success() {
         return Ok(None);
     }
-    let json: Value = resp
-        .json()
-        .await
-        .map_err(|e| McError::Provider { provider: "anilist".into(), message: e.to_string() })?;
+    let json: Value = resp.json().await.map_err(|e| McError::Provider {
+        provider: "anilist".into(),
+        message: e.to_string(),
+    })?;
     Ok(parse_media_details(&json, media_type))
 }
 

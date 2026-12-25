@@ -172,11 +172,7 @@ pub async fn safe_fetch_bytes(
     Err(McError::Network("Demasiadas redirecciones".to_string()))
 }
 
-pub async fn safe_fetch_text(
-    raw_url: &str,
-    max_bytes: usize,
-    timeout: Duration,
-) -> Result<String> {
+pub async fn safe_fetch_text(raw_url: &str, max_bytes: usize, timeout: Duration) -> Result<String> {
     let (bytes, _) = safe_fetch_bytes(raw_url, max_bytes, timeout).await?;
     Ok(String::from_utf8_lossy(&bytes).to_string())
 }

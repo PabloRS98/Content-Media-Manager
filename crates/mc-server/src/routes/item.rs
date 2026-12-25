@@ -94,32 +94,33 @@ pub async fn detail(
         .unwrap_or_default();
 
     // En otras cuentas de casa (si está habilitado compartir actividad)
-    let house_copies: Vec<serde_json::Value> = if user.compartir_actividad_casa && all_users.len() > 1 {
-        state
-            .db
-            .with_conn(|c| {
-                let mut stmt = c.prepare(
-                    "SELECT u.nombre, m.status, m.rating_100
+    let house_copies: Vec<serde_json::Value> =
+        if user.compartir_actividad_casa && all_users.len() > 1 {
+            state
+                .db
+                .with_conn(|c| {
+                    let mut stmt = c.prepare(
+                        "SELECT u.nombre, m.status, m.rating_100
                      FROM media_items m JOIN usuarios u ON u.id = m.usuario_id
                      WHERE m.usuario_id != ?1 AND u.compartir_actividad_casa = 1
                        AND m.media_type = ?2 AND LOWER(m.title) = LOWER(?3)",
-                )?;
-                let rows = stmt.query_map(
-                    rusqlite::params![user.id, item.media_type.as_str(), item.title],
-                    |r| {
-                        Ok(json!({
-                            "usuario": r.get::<_, String>(0)?,
-                            "status": r.get::<_, String>(1)?,
-                            "rating_100": r.get::<_, Option<i64>>(2)?,
-                        }))
-                    },
-                )?;
-                Ok(rows.filter_map(|x| x.ok()).collect())
-            })
-            .unwrap_or_default()
-    } else {
-        vec![]
-    };
+                    )?;
+                    let rows = stmt.query_map(
+                        rusqlite::params![user.id, item.media_type.as_str(), item.title],
+                        |r| {
+                            Ok(json!({
+                                "usuario": r.get::<_, String>(0)?,
+                                "status": r.get::<_, String>(1)?,
+                                "rating_100": r.get::<_, Option<i64>>(2)?,
+                            }))
+                        },
+                    )?;
+                    Ok(rows.filter_map(|x| x.ok()).collect())
+                })
+                .unwrap_or_default()
+        } else {
+            vec![]
+        };
 
     let today_s = Utc::now().format("%Y-%m-%d").to_string();
     let mut ctx = base_context(Some(user), &all_users, "catalogo", &item.title);
@@ -339,7 +340,11 @@ pub async fn progreso(
     let cur_val = curr.progress_current.unwrap_or(0.0);
     let next_val = if let Some(v) = form.value.as_deref().and_then(parse_non_negative_f64) {
         v
-    } else if let Some(d) = form.delta.as_deref().and_then(mc_core::numeros::parse_finite_f64) {
+    } else if let Some(d) = form
+        .delta
+        .as_deref()
+        .and_then(mc_core::numeros::parse_finite_f64)
+    {
         (cur_val + d).max(0.0)
     } else {
         cur_val + 1.0
@@ -404,9 +409,15 @@ pub async fn episodio_toggle(
         .ok()
         .flatten();
     let msg = if new_watched {
-        format!("T{}E{} visto", ep_updated.season_number, ep_updated.episode_number)
+        format!(
+            "T{}E{} visto",
+            ep_updated.season_number, ep_updated.episode_number
+        )
     } else {
-        format!("T{}E{} sin ver", ep_updated.season_number, ep_updated.episode_number)
+        format!(
+            "T{}E{} sin ver",
+            ep_updated.season_number, ep_updated.episode_number
+        )
     };
     let mut resp = state.render(
         "partials/episode_row.html",
@@ -447,7 +458,11 @@ fn recalc_item_status_from_episodes(
     let new_status = if stats.watched == 0 {
         "pendiente"
     } else if stats.watched >= stats.total {
-        if ended { "completado" } else { "al_dia" }
+        if ended {
+            "completado"
+        } else {
+            "al_dia"
+        }
     } else if stats.aired > 0 && stats.aired_watched >= stats.aired {
         "al_dia"
     } else {
@@ -748,7 +763,10 @@ pub async fn editar(
         .as_deref()
         .and_then(|s| BookFormat::from_str(s).ok())
         .map(|b| b.as_str().to_string());
-    let spoilers = matches!(form.has_spoilers.as_deref(), Some("1") | Some("on") | Some("true"));
+    let spoilers = matches!(
+        form.has_spoilers.as_deref(),
+        Some("1") | Some("on") | Some("true")
+    );
 
     let _ = state.db.with_conn(|c| {
         c.execute(
@@ -811,12 +829,16 @@ pub async fn editar(
                 opt(&form.plataforma),
                 opt(&form.storefront),
                 bf,
-                form.audiobook_minutes.as_deref().and_then(parse_positive_i64),
+                form.audiobook_minutes
+                    .as_deref()
+                    .and_then(parse_positive_i64),
                 form.page_count.as_deref().and_then(parse_positive_i64),
                 form.runtime_minutes.as_deref().and_then(parse_positive_i64),
                 form.volumes_current.as_deref().and_then(parse_positive_i64),
                 form.volumes_total.as_deref().and_then(parse_positive_i64),
-                form.playtime_hours.as_deref().and_then(parse_non_negative_f64),
+                form.playtime_hours
+                    .as_deref()
+                    .and_then(parse_non_negative_f64),
                 form.hltb_main.as_deref().and_then(parse_non_negative_f64),
                 form.hltb_extra.as_deref().and_then(parse_non_negative_f64),
                 form.hltb_100.as_deref().and_then(parse_non_negative_f64),
@@ -953,7 +975,9 @@ pub async fn add_consumo_post(
             c,
             id,
             form.started_at.as_deref().filter(|s| !s.trim().is_empty()),
-            form.completed_at.as_deref().filter(|s| !s.trim().is_empty()),
+            form.completed_at
+                .as_deref()
+                .filter(|s| !s.trim().is_empty()),
             rating_100,
             form.review.as_deref().unwrap_or(""),
             form.format.as_deref().filter(|s| !s.trim().is_empty()),
@@ -1164,17 +1188,22 @@ pub async fn portadas_alternativas(
 
     // 1. Si hay ID TMDB o se puede buscar en TMDB
     if !cfg.tmdb_api_key.is_empty()
-        && matches!(item.media_type, MediaType::Pelicula | MediaType::Serie | MediaType::Anime)
+        && matches!(
+            item.media_type,
+            MediaType::Pelicula | MediaType::Serie | MediaType::Anime
+        )
     {
         if let Some(tid) = ext_ids
             .iter()
             .find(|e| e.source == "tmdb")
             .and_then(|e| e.external_id.parse::<i64>().ok())
         {
-            if let Ok(posters) =
-                tokio::time::timeout(std::time::Duration::from_secs(6), mc_core::providers::tmdb::fetch_posters(tid, item.media_type, &cfg.tmdb_api_key))
-                    .await
-                    .unwrap_or(Ok(vec![]))
+            if let Ok(posters) = tokio::time::timeout(
+                std::time::Duration::from_secs(6),
+                mc_core::providers::tmdb::fetch_posters(tid, item.media_type, &cfg.tmdb_api_key),
+            )
+            .await
+            .unwrap_or(Ok(vec![]))
             {
                 for p in posters.into_iter().take(6) {
                     push_unique(&mut candidates, p);
@@ -1205,7 +1234,10 @@ pub async fn portadas_alternativas(
                 .find(|e| e.source == "steam")
                 .map(|e| e.external_id.clone())
             {
-                push_unique(&mut candidates, mc_core::providers::steam_store::vertical_cover_url(&app_id));
+                push_unique(
+                    &mut candidates,
+                    mc_core::providers::steam_store::vertical_cover_url(&app_id),
+                );
             }
             if let Ok(Ok(res)) = tokio::time::timeout(
                 std::time::Duration::from_secs(6),

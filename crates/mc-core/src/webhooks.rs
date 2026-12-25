@@ -31,7 +31,10 @@ pub fn parse_plex_webhook(payload: &Value) -> Option<ScrobbleEvent> {
         ),
         "episode" => (
             MediaType::Serie,
-            meta.get("grandparentTitle").or_else(|| meta.get("title"))?.as_str()?.to_string(),
+            meta.get("grandparentTitle")
+                .or_else(|| meta.get("title"))?
+                .as_str()?
+                .to_string(),
             meta.get("parentIndex").and_then(|v| v.as_i64()),
             meta.get("index").and_then(|v| v.as_i64()),
         ),
@@ -98,7 +101,11 @@ pub fn parse_jellyfin_webhook(payload: &Value) -> Option<ScrobbleEvent> {
         ),
         "Episode" => (
             MediaType::Serie,
-            payload.get("SeriesName").or_else(|| payload.get("Name"))?.as_str()?.to_string(),
+            payload
+                .get("SeriesName")
+                .or_else(|| payload.get("Name"))?
+                .as_str()?
+                .to_string(),
             payload.get("SeasonNumber").and_then(|v| v.as_i64()),
             payload.get("EpisodeNumber").and_then(|v| v.as_i64()),
         ),
@@ -112,8 +119,14 @@ pub fn parse_jellyfin_webhook(payload: &Value) -> Option<ScrobbleEvent> {
         season_number,
         episode_number,
         year: payload.get("Year").and_then(|v| v.as_i64()),
-        imdb_id: payload.get("Provider_imdb").and_then(|v| v.as_str()).map(String::from),
-        tmdb_id: payload.get("Provider_tmdb").and_then(|v| v.as_str()).map(String::from),
+        imdb_id: payload
+            .get("Provider_imdb")
+            .and_then(|v| v.as_str())
+            .map(String::from),
+        tmdb_id: payload
+            .get("Provider_tmdb")
+            .and_then(|v| v.as_str())
+            .map(String::from),
     })
 }
 
