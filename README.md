@@ -141,6 +141,12 @@ See [CHANGELOG.md](CHANGELOG.md) and the [releases page](https://github.com/Pabl
 
 Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Support
+
+Helicon is free, local-first, and open source with zero paid servers or APIs. If you find it useful and want to support development:
+
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-pablors-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/pablors)
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
