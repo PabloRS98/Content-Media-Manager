@@ -144,7 +144,7 @@ pub async fn ical_feed(State(state): State<AppState>, Path(raw_token): Path<Stri
     };
     match state
         .db
-        .with_conn(|c| generate_ical(c, user.id, &format!("Media Catalog — {}", user.nombre)))
+        .with_conn(|c| generate_ical(c, user.id, &format!("Helicon — {}", user.nombre)))
     {
         Ok(ics) => (
             StatusCode::OK,

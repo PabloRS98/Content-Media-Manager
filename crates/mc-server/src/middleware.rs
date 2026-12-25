@@ -308,7 +308,7 @@ pub async fn basic_auth_middleware(
     state.rate_limiter.record_failure(&ip);
     (
         StatusCode::UNAUTHORIZED,
-        [(header::WWW_AUTHENTICATE, "Basic realm=\"Media Catalog\"")],
+        [(header::WWW_AUTHENTICATE, "Basic realm=\"Helicon\"")],
         "Autenticación requerida",
     )
         .into_response()

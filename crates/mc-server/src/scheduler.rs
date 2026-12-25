@@ -392,7 +392,7 @@ async fn refresh_following_once(state: &AppState) -> String {
                 .unwrap_or(&cfg.telegram_chat_id);
             if !chat_id.is_empty() {
                 let text = format!(
-                    "Media Catalog — Nuevos episodios:\n{}",
+                    "Helicon — Nuevos episodios:\n{}",
                     notified_groups.join("\n")
                 );
                 let _ = mc_core::providers::telegram::send_message(

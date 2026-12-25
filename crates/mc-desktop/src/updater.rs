@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub const GITHUB_RELEASES_LATEST_URL: &str =
-    "https://api.github.com/repos/PabloRS98/Content-Media-Manager/releases/latest";
+    "https://api.github.com/repos/PabloRS98/Helicon/releases/latest";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct SemVer {
@@ -71,7 +71,7 @@ pub fn parse_release_json(current_version: &str, json: &Value, os: &str) -> Opti
     let release_url = json
         .get("html_url")
         .and_then(|v| v.as_str())
-        .unwrap_or("https://github.com/PabloRS98/Content-Media-Manager/releases/latest")
+        .unwrap_or("https://github.com/PabloRS98/Helicon/releases/latest")
         .to_string();
     let release_notes = json
         .get("body")
@@ -152,7 +152,7 @@ mod tests {
     fn parse_release_json_detects_update_and_picks_os_asset() {
         let payload = json!({
             "tag_name": "v2.1.0",
-            "html_url": "https://github.com/PabloRS98/Content-Media-Manager/releases/tag/v2.1.0",
+            "html_url": "https://github.com/PabloRS98/Helicon/releases/tag/v2.1.0",
             "body": "Mejoras de rendimiento",
             "assets": [
                 {

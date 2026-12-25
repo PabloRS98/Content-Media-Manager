@@ -135,7 +135,7 @@ pub async fn serve(
     let app = build_app(state).await;
     let listener = TcpListener::bind(bind_addr).await?;
     let actual_addr = listener.local_addr()?;
-    info!("Media Catalog v2.0 escuchando en http://{actual_addr}");
+    info!("Helicon v2.0 escuchando en http://{actual_addr}");
     axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),

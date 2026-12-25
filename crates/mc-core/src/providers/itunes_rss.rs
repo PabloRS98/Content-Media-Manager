@@ -301,7 +301,7 @@ pub fn generate_opml(feeds: &[OpmlFeed]) -> Result<String> {
         .map_err(|e| McError::Internal(e.to_string()))?;
     writer
         .write_event(Event::Text(quick_xml::events::BytesText::new(
-            "Media Catalog Podcasts",
+            "Helicon Podcasts",
         )))
         .map_err(|e| McError::Internal(e.to_string()))?;
     writer

@@ -819,7 +819,7 @@ async fn block5_onboarding_media_visibility_and_theme_popover_up() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let home_html = body_string(resp.into_body()).await;
-    assert!(home_html.contains("Guía rápida de Media Catalog"));
+    assert!(home_html.contains("Guía rápida de Helicon"));
     assert!(home_html.contains("mc-popover-menu left up"));
 
     // 2. POST /bienvenida dejando solo Libros y Películas
@@ -846,7 +846,7 @@ async fn block5_onboarding_media_visibility_and_theme_popover_up() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
     let home_after = body_string(resp.into_body()).await;
-    assert!(!home_after.contains("Guía rápida de Media Catalog"));
+    assert!(!home_after.contains("Guía rápida de Helicon"));
 
     // 4. GET /catalogo muestra El Quijote pero oculta Severance (sin borrarla)
     let resp = app

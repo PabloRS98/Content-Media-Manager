@@ -1,9 +1,11 @@
-# Media Catalog
+# Helicon
 
-[![CI](https://github.com/PabloRS98/Content-Media-Manager/actions/workflows/ci.yml/badge.svg)](https://github.com/PabloRS98/Content-Media-Manager/actions/workflows/ci.yml)
-[![Docker image](https://img.shields.io/badge/image-ghcr.io-blue)](https://github.com/PabloRS98/Content-Media-Manager/pkgs/container/content-media-manager)
+[![CI](https://github.com/PabloRS98/Helicon/actions/workflows/ci.yml/badge.svg)](https://github.com/PabloRS98/Helicon/actions/workflows/ci.yml)
+[![Docker image](https://img.shields.io/badge/image-ghcr.io-blue)](https://github.com/PabloRS98/Helicon/pkgs/container/helicon)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/PabloRS98/Content-Media-Manager)](https://github.com/PabloRS98/Content-Media-Manager/releases/latest)
+[![Release](https://img.shields.io/github/v/release/PabloRS98/Helicon)](https://github.com/PabloRS98/Helicon/releases/latest)
+
+> **Formerly known as Media Catalog (`Content-Media-Manager`).** Renamed to **Helicon** after **Mount Helicon** in Greek mythology — the home of the nine Muses where all the arts lived together — reflecting the goal of bringing books, movies, series, anime, manga, video games, and podcasts under one calm roof.
 
 A local-first, self-hosted catalog written in **Rust** for books, movies,
 series, anime, manga, video games, and podcasts — with zero cloud dependency,
@@ -15,10 +17,10 @@ Linux, macOS) powered by **Tauri v2**.
 
 ## Download & Install
 
-[![Download Windows](https://img.shields.io/badge/Windows-.exe%20%2F%20.msi-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/PabloRS98/Content-Media-Manager/releases/latest)
-[![Download Linux](https://img.shields.io/badge/Linux-.AppImage%20%2F%20.deb-FCC624?style=for-the-badge&logo=linux&logoColor=black)](https://github.com/PabloRS98/Content-Media-Manager/releases/latest)
-[![Download macOS](https://img.shields.io/badge/macOS-.dmg-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/PabloRS98/Content-Media-Manager/releases/latest)
-[![Docker GHCR](https://img.shields.io/badge/Docker-ghcr.io-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/PabloRS98/Content-Media-Manager/pkgs/container/content-media-manager)
+[![Download Windows](https://img.shields.io/badge/Windows-.exe%20%2F%20.msi-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/PabloRS98/Helicon/releases/latest)
+[![Download Linux](https://img.shields.io/badge/Linux-.AppImage%20%2F%20.deb-FCC624?style=for-the-badge&logo=linux&logoColor=black)](https://github.com/PabloRS98/Helicon/releases/latest)
+[![Download macOS](https://img.shields.io/badge/macOS-.dmg-000000?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/PabloRS98/Helicon/releases/latest)
+[![Docker GHCR](https://img.shields.io/badge/Docker-ghcr.io-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/PabloRS98/Helicon/pkgs/container/helicon)
 
 > **Note on unsigned desktop installers**: All desktop installers are built automatically in GitHub Actions at zero cost without a paid code-signing certificate. On first launch, Windows SmartScreen or macOS Gatekeeper may ask you to confirm (*More info → Run anyway* / *Right-click → Open*).
 
@@ -61,8 +63,8 @@ Linux, macOS) powered by **Tauri v2**.
 ## Quick start (Docker)
 
 ```bash
-git clone https://github.com/PabloRS98/Content-Media-Manager.git
-cd Content-Media-Manager
+git clone https://github.com/PabloRS98/Helicon.git
+cd Helicon
 cp .env.example .env   # optional: every API key is optional and configurable in /ajustes
 docker compose up -d --build
 ```
@@ -76,7 +78,7 @@ docker run -d --name media-catalog \
   --read-only --tmpfs /tmp \
   --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID \
   --security-opt no-new-privileges:true \
-  ghcr.io/pablors98/content-media-manager:latest
+  ghcr.io/pablors98/helicon:latest
 ```
 
 Open `http://127.0.0.1:8002`.
@@ -95,7 +97,7 @@ Built automatically via `.github/workflows/release.yml` on `v*.*.*` tags:
 - **Linux**: `.deb` and `.AppImage`
 - **macOS**: `.dmg`
 
-Download them from the [releases page](https://github.com/PabloRS98/Content-Media-Manager/releases/latest).
+Download them from the [releases page](https://github.com/PabloRS98/Helicon/releases/latest).
 
 ## Configuration
 
@@ -133,7 +135,7 @@ cargo build --release -p mc-desktop --features gui
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) and the [releases page](https://github.com/PabloRS98/Content-Media-Manager/releases).
+See [CHANGELOG.md](CHANGELOG.md) and the [releases page](https://github.com/PabloRS98/Helicon/releases).
 
 ## Contributing
 

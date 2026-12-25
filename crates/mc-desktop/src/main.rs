@@ -74,7 +74,7 @@ fn main() {
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     let target = rt
         .block_on(launcher::start_from_bootstrap(&bootstrap))
-        .expect("Failed to start Media Catalog backend");
+        .expect("Failed to start Helicon backend");
 
     let base_url = target.url().to_string();
     let minimize_flag = Arc::new(AtomicBool::new(bootstrap.minimize_to_tray));
@@ -268,7 +268,7 @@ fn main() {
                             .builder()
                             .title("Actualización disponible")
                             .body(format!(
-                                "Media Catalog v{} está disponible (actual: v{}).",
+                                "Helicon v{} está disponible (actual: v{}).",
                                 info.latest_version, info.current_version
                             ))
                             .show();

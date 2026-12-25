@@ -2,7 +2,7 @@
 name = "mc-core"
 version = "2.0.0"
 edition = "2021"
-description = "Core engine for Media Catalog v2.0 (models, DB, migrations, auth, providers, imports/exports, sync)"
+description = "Core engine for Helicon v2.0 (models, DB, migrations, auth, providers, imports/exports, sync)"
 
 [dependencies]
 rusqlite = { version = "0.32", features = ["bundled", "backup", "functions"] }

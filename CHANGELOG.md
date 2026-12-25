@@ -5,9 +5,13 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed (Rebrand to Helicon)
+
+- Renamed **Media Catalog** (`Content-Media-Manager`) to **Helicon** across UI, PWA manifest, Tauri desktop bundle, iCal/notifications, and documentation.
+
 ## [2.0.0] — 2026-12-25
 
-### Changed (Media Catalog v2.0 — Rust rewrite)
+### Changed (Helicon v2.0 — Rust rewrite)
 
 - Rewrote the backend and engine as a Rust workspace (`mc-core`, `mc-server`, `mc-desktop`) with bundled SQLite, `rustls-tls`, embedded templates/assets (`rust-embed`), and a built-in `--healthcheck` (no Python or `curl` in the Docker image).
 - Added native Tauri v2 desktop installers (Windows `.msi`/`.exe`, Linux `.deb`/`.AppImage`, macOS `.dmg`) with local embedded server mode, optional remote Docker mode, `sysinfo` game tracker, keyless GitHub Releases updater, and system tray.

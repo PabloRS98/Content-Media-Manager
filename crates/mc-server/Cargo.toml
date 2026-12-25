@@ -2,7 +2,7 @@
 name = "mc-server"
 version = "2.0.0"
 edition = "2021"
-description = "Media Catalog v2.0 HTTP/HTML server (Axum + MiniJinja + HTMX + rust-embed)"
+description = "Helicon v2.0 HTTP/HTML server (Axum + MiniJinja + HTMX + rust-embed)"
 
 [dependencies]
 mc-core = { path = "../mc-core" }

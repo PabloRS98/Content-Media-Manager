@@ -4,7 +4,7 @@ Thanks for considering a contribution.
 
 ## Setup
 
-Media Catalog v2.0 is a Rust workspace (`crates/mc-core`, `crates/mc-server`, `crates/mc-desktop`) with embedded templates and static assets in `assets/`.
+Helicon v2.0 is a Rust workspace (`crates/mc-core`, `crates/mc-server`, `crates/mc-desktop`) with embedded templates and static assets in `assets/`.
 
 ```bash
 cargo fmt --all -- --check
@@ -32,4 +32,4 @@ cargo build --release -p mc-desktop --features gui
 
 ## Releases
 
-Push a SemVer tag `vX.Y.Z` after updating `CHANGELOG.md` and workspace crate versions. `.github/workflows/release.yml` automatically publishes multi-arch Docker images (`ghcr.io/pablors98/content-media-manager`) and desktop installers (`.msi`/`.exe`, `.deb`/`.AppImage`, `.dmg`).
+Push a SemVer tag `vX.Y.Z` after updating `CHANGELOG.md` and workspace crate versions. `.github/workflows/release.yml` automatically publishes multi-arch Docker images (`ghcr.io/pablors98/helicon`) and desktop installers (`.msi`/`.exe`, `.deb`/`.AppImage`, `.dmg`).

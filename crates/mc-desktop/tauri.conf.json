@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Media Catalog",
+  "productName": "Helicon",
   "version": "2.0.0",
-  "identifier": "com.pablors.mediacatalog",
+  "identifier": "com.pablors.helicon",
   "build": {
     "frontendDist": "../../assets/static"
   },
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Media Catalog",
+        "title": "Helicon",
         "width": 1280,
         "height": 840,
         "minWidth": 900,
@@ -35,7 +35,7 @@
       "icons/icon.ico"
     ],
     "shortDescription": "Catálogo personal local-first de películas, series, videojuegos, libros, anime, manga y podcasts.",
-    "longDescription": "Media Catalog v2.0 en Rust con interfaz Calma Editorial, sincronización opcional con Docker y seguimiento de tiempo de juego.",
+    "longDescription": "Helicon v2.0 en Rust con interfaz Calma Editorial, sincronización opcional con Docker y seguimiento de tiempo de juego.",
     "category": "Entertainment",
     "windows": {
       "nsis": {

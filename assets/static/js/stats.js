@@ -66,7 +66,7 @@
             ctx.fillStyle = "#d9a83e";
             ctx.font = "bold 46px Georgia, serif";
             ctx.textAlign = "center";
-            ctx.fillText("MEDIA CATALOG — " + year, 540, 220);
+            ctx.fillText("HELICON — " + year, 540, 220);
             ctx.fillStyle = "#f3e6c8";
             ctx.font = "bold 160px Georgia, serif";
             ctx.fillText(total, 540, 520);

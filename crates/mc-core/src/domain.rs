@@ -249,7 +249,7 @@ pub fn generate_ical(conn: &Connection, usuario_id: i64, calendar_name: &str) ->
     let mut lines = vec![
         "BEGIN:VCALENDAR".to_string(),
         "VERSION:2.0".to_string(),
-        "PRODID:-//Media Catalog v2.0//ES".to_string(),
+        "PRODID:-//Helicon v2.0//ES".to_string(),
         "CALSCALE:GREGORIAN".to_string(),
         format!("X-WR-CALNAME:{}", ical_escape(calendar_name)),
     ];

@@ -84,8 +84,8 @@ jobs:
         with:
           projectPath: crates/mc-desktop
           tagName: ${{ github.ref_name }}
-          releaseName: "Media Catalog ${{ github.ref_name }}"
-          releaseBody: "Instaladores automáticos de Media Catalog v2.0 (Windows .msi/.exe, Linux .deb/.AppImage, macOS .dmg) e imagen Docker multi-arch en GHCR."
+          releaseName: "Helicon ${{ github.ref_name }}"
+          releaseBody: "Instaladores automáticos de Helicon v2.0 (Windows .msi/.exe, Linux .deb/.AppImage, macOS .dmg) e imagen Docker multi-arch en GHCR."
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
