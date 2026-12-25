@@ -288,6 +288,16 @@
             <input type="file" name="portada" accept="image/*" class="mc-input" required>
             <button type="submit" class="mc-btn mc-btn-primary" style="margin-top:10px;">Subir imagen</button>
         </form>
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+        <div class="mc-row mc-between">
+            <strong style="font-size:0.9rem;">Galería de portadas alternativas</strong>
+            <button type="button" class="mc-btn mc-btn-sm"
+                    hx-get="/item/{{ item.id }}/portadas-alternativas"
+                    hx-target="#mc-cover-alts">Buscar pósters</button>
+        </div>
+        <div id="mc-cover-alts">
+            <p class="mc-muted" style="font-size:0.82rem;margin-top:8px;">Pulsa «Buscar pósters» para consultar alternativas en TMDB, AniList, Steam, OpenLibrary o Wikipedia.</p>
+        </div>
     </div>
 </dialog>
 

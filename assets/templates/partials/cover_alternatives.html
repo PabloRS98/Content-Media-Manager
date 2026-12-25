@@ -1,0 +1,13 @@
+{% if candidates %}
+<div class="mc-grid size-s" style="margin-top:10px;">
+    {% for url in candidates %}
+    <form method="post" action="/item/{{ item_id }}/portada-url" style="display:flex;flex-direction:column;gap:6px;">
+        <input type="hidden" name="cover_url" value="{{ url }}">
+        <img src="{{ url }}" alt="Portada alternativa" style="width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:var(--r-sm);border:1px solid var(--border);" loading="lazy">
+        <button type="submit" class="mc-btn mc-btn-sm">Usar</button>
+    </form>
+    {% endfor %}
+</div>
+{% else %}
+<p class="mc-muted" style="font-size:0.84rem;margin-top:10px;">No se encontraron portadas alternativas para esta obra.</p>
+{% endif %}

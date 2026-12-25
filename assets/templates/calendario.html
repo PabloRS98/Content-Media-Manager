@@ -34,6 +34,37 @@
 </details>
 {% endif %}
 
+{% if vista == 'mes' %}
+<div class="mc-panel">
+    <div class="mc-row mc-between" style="margin-bottom:12px;">
+        <a href="/calendario?vista=mes&ym={{ prev_ym }}" class="mc-btn mc-btn-sm">← Mes anterior</a>
+        <strong style="font-size:1.05rem;">{{ month_title }}</strong>
+        <a href="/calendario?vista=mes&ym={{ next_ym }}" class="mc-btn mc-btn-sm">Mes siguiente →</a>
+    </div>
+    <div class="mc-cal-grid mc-cal-head">
+        <div>Lun</div><div>Mar</div><div>Mié</div><div>Jue</div><div>Vie</div><div>Sáb</div><div>Dom</div>
+    </div>
+    <div class="mc-cal-grid">
+        {% for week in month_weeks %}
+            {% for cell in week %}
+            <div class="mc-cal-cell {% if not cell.in_month %}empty{% endif %} {% if cell.is_today %}today{% endif %}">
+                {% if cell.in_month %}
+                <div class="mc-cal-day">{{ cell.day }}</div>
+                <div class="mc-cal-events">
+                    {% for ev in cell.events %}
+                    <a href="/item/{{ ev.item_id }}" class="mc-cal-ev {{ ev.kind }}" title="{{ ev.title }} · {{ ev.label }}">
+                        <span>{{ ev.title | truncate_chars(18) }}</span>
+                        <span class="mc-muted" style="font-size:0.7rem;">{{ ev.label }}</span>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        {% endfor %}
+    </div>
+</div>
+{% else %}
 <div class="mc-panel">
     <h2 class="mc-eyebrow" style="margin-top:0;">Próximos lanzamientos ({{ events | length }})</h2>
     <div class="mc-list">
@@ -48,4 +79,5 @@
         {% endfor %}
     </div>
 </div>
+{% endif %}
 {% endblock %}

@@ -1,10 +1,11 @@
 use axum::{
-    extract::{Extension, State},
-    http::{header, HeaderValue, StatusCode},
+    extract::{ConnectInfo, Extension, State},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Redirect, Response},
     Form, Json,
 };
-use mc_core::auth::{hash_password, sign_session, verify_password};
+use mc_core::auth::{client_ip, hash_password, sign_session, verify_password};
+use std::net::SocketAddr;
 use mc_core::config::{
     detect_provider_from_key_or_url, provider_assistant_catalog, set_setting_kv,
     BootstrapConfig, ConnectionMode,
@@ -79,28 +80,69 @@ pub struct LoginForm {
     pub password: Option<String>,
 }
 
+fn headers_client_ip(
+    headers: &HeaderMap,
+    conn_info: Option<ConnectInfo<SocketAddr>>,
+    has_proxy_config: bool,
+) -> String {
+    let peer = conn_info
+        .map(|ci| ci.0.ip().to_string())
+        .unwrap_or_else(|| "127.0.0.1".to_string());
+    let xff = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
+    client_ip(&peer, xff, has_proxy_config)
+}
+
 pub async fn cuentas_login(
     State(state): State<AppState>,
+    headers: HeaderMap,
+    conn_info: Option<Extension<ConnectInfo<SocketAddr>>>,
     Form(form): Form<LoginForm>,
 ) -> Response {
+    let cfg = state.settings_snapshot();
+    let ip = headers_client_ip(
+        &headers,
+        conn_info.map(|e| e.0),
+        !cfg.trusted_origins.is_empty(),
+    );
+
+    let rl_key = format!("login:{ip}:{}", form.usuario_id);
+    if let Some(wait) = state.login_limiter.is_blocked(&rl_key) {
+        let all_users = state.db.with_conn(list_usuarios).unwrap_or_default();
+        let mut ctx = base_context(None, &all_users, "cuentas", "Cuentas");
+        ctx.insert(
+            "error_msg".into(),
+            json!(format!(
+                "Demasiados intentos fallidos. Espera {} s.",
+                wait.as_secs().max(1)
+            )),
+        );
+        let mut resp = state.render("cuentas.html", serde_json::Value::Object(ctx));
+        *resp.status_mut() = StatusCode::TOO_MANY_REQUESTS;
+        return resp;
+    }
+
     let user_opt = state
         .db
         .with_conn(|c| mc_core::repo::get_usuario(c, form.usuario_id))
         .ok()
         .flatten();
     let Some(user) = user_opt else {
+        state.login_limiter.record_failure(&rl_key);
         return Redirect::to("/cuentas").into_response();
     };
     if user.has_password {
         let pw = form.password.unwrap_or_default();
         if !verify_password(&pw, user.password_hash.as_deref()) {
+            state.login_limiter.record_failure(&rl_key);
             let all_users = state.db.with_conn(list_usuarios).unwrap_or_default();
             let mut ctx = base_context(None, &all_users, "cuentas", "Cuentas");
             ctx.insert("error_msg".into(), json!("Contraseña incorrecta"));
-            return state.render("cuentas.html", serde_json::Value::Object(ctx));
+            let mut resp = state.render("cuentas.html", serde_json::Value::Object(ctx));
+            *resp.status_mut() = StatusCode::UNAUTHORIZED;
+            return resp;
         }
     }
-    let cfg = state.settings_snapshot();
+    state.login_limiter.record_success(&rl_key);
     let mut resp = Redirect::to("/").into_response();
     if let Ok(tok) = sign_session(user.id, user.sesion_version, &state.session_secret) {
         if let Ok(hv) = HeaderValue::from_str(&build_session_cookie(&tok, cfg.secure_cookies)) {
@@ -331,6 +373,35 @@ pub async fn ajustes_claves_probar(
                 .await
                 .map(|_| "RAWG conectado correctamente")
         }
+        "steam" => {
+            let key = if val.is_empty() { &cfg.steam_api_key } else { &val };
+            mc_core::providers::steam_user::test_connection(key, &cfg.steam_id)
+                .await
+                .map(|_| "Steam conectado correctamente")
+        }
+        "googlebooks" => {
+            let key = if val.is_empty() {
+                &cfg.google_books_api_key
+            } else {
+                &val
+            };
+            mc_core::providers::googlebooks::search("Dune", key, 1)
+                .await
+                .map(|_| "Google Books conectado correctamente")
+        }
+        "retroachievements" => {
+            let key = if val.is_empty() {
+                &cfg.retroachievements_key
+            } else {
+                &val
+            };
+            mc_core::providers::retroachievements::test_connection(
+                &cfg.retroachievements_user,
+                key,
+            )
+            .await
+            .map(|_| "RetroAchievements conectado correctamente")
+        }
         "telegram" => {
             let tok = if val.is_empty() {
                 &cfg.telegram_bot_token
@@ -420,6 +491,111 @@ pub async fn ajustes_regen_token(
         Ok(())
     });
     Redirect::to("/ajustes").into_response()
+}
+
+#[derive(Deserialize)]
+pub struct PasswordForm {
+    pub actual: Option<String>,
+    pub nueva: Option<String>,
+    pub quitar: Option<String>,
+}
+
+pub async fn ajustes_password(
+    State(state): State<AppState>,
+    Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
+    headers: HeaderMap,
+    conn_info: Option<Extension<ConnectInfo<SocketAddr>>>,
+    Form(form): Form<PasswordForm>,
+) -> Response {
+    let user = match require_user_or_redirect(&user_opt) {
+        Ok(u) => u.clone(),
+        Err(resp) => return resp,
+    };
+    let cfg = state.settings_snapshot();
+    let ip = headers_client_ip(
+        &headers,
+        conn_info.map(|e| e.0),
+        !cfg.trusted_origins.is_empty(),
+    );
+    let rl_key = format!("pw:{ip}:{}", user.id);
+
+    if let Some(wait) = state.login_limiter.is_blocked(&rl_key) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            format!("Demasiados intentos. Espera {} s.", wait.as_secs().max(1)),
+        )
+            .into_response();
+    }
+
+    if user.has_password {
+        let actual = form.actual.as_deref().unwrap_or("");
+        if !verify_password(actual, user.password_hash.as_deref()) {
+            state.login_limiter.record_failure(&rl_key);
+            return (StatusCode::UNAUTHORIZED, "Contraseña actual incorrecta").into_response();
+        }
+    }
+    state.login_limiter.record_success(&rl_key);
+
+    let remove_pw = matches!(form.quitar.as_deref(), Some("1") | Some("on") | Some("true"));
+    let new_hash = if remove_pw {
+        None
+    } else {
+        let nueva = form.nueva.as_deref().unwrap_or("").trim();
+        if nueva.chars().count() < 8 {
+            return (
+                StatusCode::BAD_REQUEST,
+                "La nueva contraseña debe tener al menos 8 caracteres",
+            )
+                .into_response();
+        }
+        match hash_password(nueva) {
+            Ok(h) => Some(h),
+            Err(e) => return (StatusCode::BAD_REQUEST, format!("Error: {e}")).into_response(),
+        }
+    };
+
+    let new_ver = user.sesion_version + 1;
+    let _ = state.db.with_conn(|c| {
+        c.execute(
+            "UPDATE usuarios SET password_hash = ?1, sesion_version = ?2 WHERE id = ?3",
+            rusqlite::params![new_hash, new_ver, user.id],
+        )?;
+        Ok(())
+    });
+
+    let mut resp = Redirect::to("/ajustes").into_response();
+    if let Ok(tok) = sign_session(user.id, new_ver, &state.session_secret) {
+        if let Ok(hv) = HeaderValue::from_str(&build_session_cookie(&tok, cfg.secure_cookies)) {
+            resp.headers_mut().append(header::SET_COOKIE, hv);
+        }
+    }
+    resp
+}
+
+pub async fn ajustes_cerrar_otras_sesiones(
+    State(state): State<AppState>,
+    Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
+) -> Response {
+    let user = match require_user_or_redirect(&user_opt) {
+        Ok(u) => u,
+        Err(resp) => return resp,
+    };
+    let cfg = state.settings_snapshot();
+    let new_ver = user.sesion_version + 1;
+    let _ = state.db.with_conn(|c| {
+        c.execute(
+            "UPDATE usuarios SET sesion_version = ?1 WHERE id = ?2",
+            rusqlite::params![new_ver, user.id],
+        )?;
+        Ok(())
+    });
+    let mut resp = Redirect::to("/ajustes").into_response();
+    if let Ok(tok) = sign_session(user.id, new_ver, &state.session_secret) {
+        if let Ok(hv) = HeaderValue::from_str(&build_session_cookie(&tok, cfg.secure_cookies)) {
+            resp.headers_mut().append(header::SET_COOKIE, hv);
+        }
+    }
+    resp
 }
 
 pub async fn ajustes_eliminar_cuenta(

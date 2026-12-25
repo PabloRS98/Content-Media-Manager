@@ -106,6 +106,11 @@
         <span class="mc-acc-meta">{{ recommendations | length }} sugerencias</span>
     </summary>
     <div class="mc-accordion-body">
+        <div class="mc-row mc-between" style="margin-bottom:10px;">
+            <span class="mc-muted" style="font-size:0.84rem;">Basado en tus obras y autores mejor valorados.</span>
+            <button type="button" class="mc-btn mc-btn-sm" hx-get="/descubrir" hx-target="#mc-discover-panel">Descubrir obras nuevas</button>
+        </div>
+        <div id="mc-discover-panel" style="margin-bottom:12px;"></div>
         <div class="mc-grid size-s">
             {% for rec in recommendations %}
             {% set item = rec.item %}

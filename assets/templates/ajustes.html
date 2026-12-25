@@ -49,6 +49,37 @@
 </details>
 
 <details class="mc-accordion">
+    <summary><span>Contraseña y sesiones</span></summary>
+    <div class="mc-accordion-body">
+        <form method="post" action="/ajustes/password" class="mc-form-grid">
+            {% if user.has_password %}
+            <div class="mc-field">
+                <label>Contraseña actual</label>
+                <input name="actual" type="password" class="mc-input" placeholder="Tu contraseña actual">
+            </div>
+            {% endif %}
+            <div class="mc-field">
+                <label>Nueva contraseña (mín. 8 caracteres)</label>
+                <input name="nueva" type="password" class="mc-input" placeholder="Nueva contraseña">
+            </div>
+            <div class="mc-field" style="justify-content:center;">
+                {% if user.has_password %}
+                <label><input type="checkbox" name="quitar" value="1"> Quitar contraseña de esta cuenta</label>
+                {% endif %}
+            </div>
+            <div class="mc-field" style="grid-column:1 / -1;">
+                <button type="submit" class="mc-btn mc-btn-primary" style="width:fit-content;">Actualizar contraseña</button>
+            </div>
+        </form>
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">
+        <form method="post" action="/ajustes/cerrar-otras-sesiones" class="mc-row mc-between">
+            <span class="mc-muted" style="font-size:0.85rem;">Cierra la sesión en otros navegadores o dispositivos manteniendo esta abierta.</span>
+            <button type="submit" class="mc-btn mc-btn-sm">Cerrar otras sesiones</button>
+        </form>
+    </div>
+</details>
+
+<details class="mc-accordion">
     <summary><span>Asistente de Claves API</span></summary>
     <div class="mc-accordion-body">
         <div class="mc-row" style="margin-bottom:14px;">
@@ -62,7 +93,11 @@
             <div class="mc-panel" style="padding:12px;margin-bottom:10px;">
                 <div class="mc-row mc-between">
                     <strong>{{ p.name }}</strong>
-                    {% if p.key_url %}<a href="{{ p.key_url }}" target="_blank" rel="noopener" class="mc-btn mc-btn-sm">Obtener clave gratis ↗</a>{% endif %}
+                    <div class="mc-row">
+                        <span class="mc-muted" data-test-result="{{ p.id }}" style="font-size:0.8rem;"></span>
+                        <button type="button" class="mc-btn mc-btn-sm" data-test-provider="{{ p.id }}">Probar</button>
+                        {% if p.key_url %}<a href="{{ p.key_url }}" target="_blank" rel="noopener" class="mc-btn mc-btn-sm">Obtener clave gratis ↗</a>{% endif %}
+                    </div>
                 </div>
                 <div class="mc-form-grid" style="margin-top:8px;">
                     {% for ek in p.env_keys %}

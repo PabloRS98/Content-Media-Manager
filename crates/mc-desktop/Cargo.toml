@@ -11,7 +11,6 @@ gui = [
     "dep:tauri-build",
     "dep:tauri-plugin-notification",
     "dep:tauri-plugin-autostart",
-    "dep:tauri-plugin-updater",
     "dep:tauri-plugin-dialog",
 ]
 
@@ -32,7 +31,6 @@ chrono = { version = "0.4", features = ["serde"] }
 tauri = { version = "2", features = ["tray-icon"], optional = true }
 tauri-plugin-notification = { version = "2", optional = true }
 tauri-plugin-autostart = { version = "2", optional = true }
-tauri-plugin-updater = { version = "2", optional = true }
 tauri-plugin-dialog = { version = "2", optional = true }
 
 [build-dependencies]

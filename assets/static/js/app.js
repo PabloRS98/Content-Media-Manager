@@ -176,4 +176,34 @@
                 .catch(function () { out.textContent = "Error al detectar"; });
         });
     }
+
+    // ---------- Botón "Probar clave" por proveedor en Ajustes ----------
+    document.addEventListener("click", function (ev) {
+        var btn = ev.target.closest("[data-test-provider]");
+        if (!btn) return;
+        var provider = btn.getAttribute("data-test-provider");
+        var out = document.querySelector('[data-test-result="' + provider + '"]');
+        var card = btn.closest(".mc-panel");
+        var firstInput = card ? card.querySelector("input[type='password'], input[type='text']") : null;
+        var val = firstInput ? firstInput.value.trim() : "";
+        if (out) out.textContent = "Probando…";
+        fetch("/ajustes/claves/probar", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: "provider=" + encodeURIComponent(provider) + "&value=" + encodeURIComponent(val)
+        })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (out) {
+                    out.textContent = d.ok ? ("✓ " + (d.message || "OK")) : ("✕ " + (d.message || "Error"));
+                    out.style.color = d.ok ? "var(--positive)" : "var(--negative)";
+                }
+            })
+            .catch(function () {
+                if (out) {
+                    out.textContent = "✕ Error de red";
+                    out.style.color = "var(--negative)";
+                }
+            });
+    });
 })();

@@ -9,11 +9,11 @@ use mc_core::covers::save_cover_bytes;
 use mc_core::models::{BookFormat, MediaStatus, MediaType, Priority};
 use mc_core::numeros::{parse_non_negative_f64, parse_positive_i64, rating_to_100};
 use mc_core::repo::{
-    add_book_quote, add_consumo, add_reading_session, compute_episode_stats,
-    create_house_recommendation, delete_item, get_item_by_id, list_book_quotes, list_consumos,
-    list_episodes, list_listas, list_season_meta, list_usuarios, pop_undo_action, push_undo_action,
-    set_item_generos, set_item_tags, toggle_episode_watched, update_status_and_rating,
-    upsert_season_meta,
+    add_book_quote, add_consumo, add_external_id, add_reading_session, compute_episode_stats,
+    create_house_recommendation, create_item, delete_item, get_external_ids, get_item_by_id,
+    list_book_quotes, list_consumos, list_episodes, list_listas, list_season_meta, list_usuarios,
+    pop_undo_action, push_undo_action, set_item_generos, set_item_tags, toggle_episode_watched,
+    update_status_and_rating, upsert_season_meta, NewMediaItem,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -422,16 +422,130 @@ pub async fn episodio_toggle(
     resp
 }
 
+fn recalc_item_status_from_episodes(
+    c: &rusqlite::Connection,
+    user_id: i64,
+    item_id: i64,
+    include_specials: bool,
+) -> mc_core::Result<()> {
+    let stats = compute_episode_stats(c, item_id, include_specials)?;
+    if stats.total <= 0 {
+        return Ok(());
+    }
+    let airing_status: Option<String> = c
+        .query_row(
+            "SELECT airing_status FROM media_items WHERE id = ?1 AND usuario_id = ?2",
+            rusqlite::params![item_id, user_id],
+            |r| r.get(0),
+        )
+        .ok()
+        .flatten();
+    let ended = matches!(
+        airing_status.as_deref(),
+        Some("ended") | Some("completed") | Some("cancelled") | Some("finished")
+    );
+    let new_status = if stats.watched == 0 {
+        "pendiente"
+    } else if stats.watched >= stats.total {
+        if ended { "completado" } else { "al_dia" }
+    } else if stats.aired > 0 && stats.aired_watched >= stats.aired {
+        "al_dia"
+    } else {
+        "en_progreso"
+    };
+    let today = Utc::now().format("%Y-%m-%d").to_string();
+    c.execute(
+        "UPDATE media_items SET
+            status = ?1,
+            started_at = CASE WHEN ?2 > 0 THEN COALESCE(started_at, ?3) ELSE started_at END,
+            completed_at = CASE WHEN ?1 = 'completado' THEN COALESCE(completed_at, ?3) ELSE completed_at END,
+            updated_at = datetime('now')
+         WHERE id = ?4 AND usuario_id = ?5",
+        rusqlite::params![new_status, stats.watched, today, item_id, user_id],
+    )?;
+    Ok(())
+}
+
+#[derive(Deserialize)]
+pub struct EpisodioNotaForm {
+    pub rating: Option<String>,
+    pub notes: Option<String>,
+}
+
+pub async fn episodio_nota(
+    State(state): State<AppState>,
+    Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
+    Path((id, ep_id)): Path<(i64, i64)>,
+    Form(form): Form<EpisodioNotaForm>,
+) -> Response {
+    let user = match require_user_or_redirect(&user_opt) {
+        Ok(u) => u,
+        Err(resp) => return resp,
+    };
+    let Some(item) = state
+        .db
+        .with_conn(|c| get_item_by_id(c, user.id, id))
+        .ok()
+        .flatten()
+    else {
+        return (StatusCode::NOT_FOUND, "Obra no encontrada").into_response();
+    };
+    let rating_100 = form
+        .rating
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .and_then(parse_non_negative_f64)
+        .map(|v| v.round().clamp(0.0, 100.0) as i64);
+    let notes = form.notes.unwrap_or_default().trim().to_string();
+
+    let updated_ep = state
+        .db
+        .with_conn(|c| {
+            c.execute(
+                "UPDATE episodes SET rating_100 = ?1, notes = ?2
+                 WHERE id = ?3 AND item_id = ?4
+                   AND EXISTS (SELECT 1 FROM media_items WHERE id = ?4 AND usuario_id = ?5)",
+                rusqlite::params![rating_100, notes, ep_id, id, user.id],
+            )?;
+            let eps = list_episodes(c, id)?;
+            Ok(eps.into_iter().find(|e| e.id == ep_id))
+        })
+        .ok()
+        .flatten();
+    let Some(ep) = updated_ep else {
+        return (StatusCode::NOT_FOUND, "Episodio no encontrado").into_response();
+    };
+
+    let mut resp = state.render(
+        "partials/episode_row.html",
+        json!({
+            "ep": ep,
+            "item": item,
+            "user": user,
+        }),
+    );
+    if let Ok(hv) =
+        axum::http::HeaderValue::from_str(&hx_toast_header("Nota de episodio guardada", "ok", None))
+    {
+        resp.headers_mut().insert("HX-Trigger", hv);
+    }
+    resp
+}
+
 pub async fn marcar_hasta(
     State(state): State<AppState>,
     Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
     Path((id, ep_id)): Path<(i64, i64)>,
 ) -> Response {
-    let _user = match require_user_or_redirect(&user_opt) {
+    let user = match require_user_or_redirect(&user_opt) {
         Ok(u) => u,
         Err(resp) => return resp,
     };
     let _ = state.db.with_conn(|c| {
+        let Some(item) = get_item_by_id(c, user.id, id)? else {
+            return Ok(());
+        };
         let eps = list_episodes(c, id)?;
         let Some(target) = eps.iter().find(|e| e.id == ep_id) else {
             return Ok(());
@@ -443,7 +557,7 @@ pub async fn marcar_hasta(
              WHERE item_id = ?2 AND (season_number < ?3 OR (season_number = ?3 AND episode_number <= ?4))",
             rusqlite::params![today, id, ts, te],
         )?;
-        let _ = compute_episode_stats(c, id, false);
+        recalc_item_status_from_episodes(c, user.id, id, item.include_specials)?;
         Ok(())
     });
     Redirect::to(&format!("/item/{id}")).into_response()
@@ -458,24 +572,24 @@ pub async fn temporada_marcar(
         Ok(u) => u,
         Err(resp) => return resp,
     };
-    let prev_ids: Vec<i64> = state
-        .db
-        .with_conn(|c| {
+    let _ = state.db.with_conn(|c| {
+        let Some(item) = get_item_by_id(c, user.id, id)? else {
+            return Ok(());
+        };
+        let prev_ids: Vec<i64> = {
             let mut stmt = c.prepare(
                 "SELECT id FROM episodes WHERE item_id = ?1 AND season_number = ?2 AND watched = 0",
             )?;
             let rows = stmt.query_map(rusqlite::params![id, sn], |r| r.get(0))?;
-            Ok(rows.filter_map(|x| x.ok()).collect())
-        })
-        .unwrap_or_default();
-
-    let _ = state.db.with_conn(|c| {
+            rows.filter_map(|x| x.ok()).collect()
+        };
         let today = Utc::now().format("%Y-%m-%d").to_string();
         c.execute(
             "UPDATE episodes SET watched = 1, watched_at = COALESCE(watched_at, ?1)
              WHERE item_id = ?2 AND season_number = ?3",
             rusqlite::params![today, id, sn],
         )?;
+        recalc_item_status_from_episodes(c, user.id, id, item.include_specials)?;
         if !prev_ids.is_empty() {
             let _ = push_undo_action(
                 c,
@@ -729,14 +843,85 @@ pub async fn editar(
 pub async fn eliminar(
     State(state): State<AppState>,
     Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
+    headers: axum::http::HeaderMap,
     Path(id): Path<i64>,
 ) -> Response {
     let user = match require_user_or_redirect(&user_opt) {
         Ok(u) => u,
         Err(resp) => return resp,
     };
-    let _ = state.db.with_conn(|c| delete_item(c, user.id, id));
-    Redirect::to("/catalogo").into_response()
+    let undo_id = state
+        .db
+        .with_conn(|c| {
+            let Some(item) = get_item_by_id(c, user.id, id)? else {
+                return Ok(None);
+            };
+            let ext_ids = get_external_ids(c, id)?;
+            let consumos = list_consumos(c, id)?;
+            let quotes = list_book_quotes(c, id)?;
+            let eps = list_episodes(c, id)?;
+            let eps_snap: Vec<serde_json::Value> = eps
+                .into_iter()
+                .take(300)
+                .map(|e| {
+                    json!({
+                        "season_number": e.season_number,
+                        "episode_number": e.episode_number,
+                        "name": e.name,
+                        "overview": e.overview,
+                        "air_date": e.air_date,
+                        "runtime_minutes": e.runtime_minutes,
+                        "watched": e.watched,
+                        "watched_at": e.watched_at,
+                        "rating_100": e.rating_100,
+                        "notes": e.notes,
+                        "audio_url": e.audio_url,
+                    })
+                })
+                .collect();
+            let snapshot = json!({
+                "item": item,
+                "external_ids": ext_ids,
+                "consumos": consumos,
+                "quotes": quotes,
+                "episodes": eps_snap,
+            });
+            let aid = push_undo_action(
+                c,
+                user.id,
+                "eliminar_item",
+                &format!("Eliminar «{}»", item.title),
+                &snapshot,
+            )?;
+            delete_item(c, user.id, id)?;
+            Ok(Some((aid, item.title)))
+        })
+        .ok()
+        .flatten();
+
+    let is_htmx = headers.get("hx-request").is_some();
+    if is_htmx {
+        if let Some((aid, title)) = undo_id {
+            let undo_url = format!("/deshacer/{aid}");
+            let mut resp = (StatusCode::OK, "Eliminado").into_response();
+            if let Ok(hv) = axum::http::HeaderValue::from_str(&hx_toast_header(
+                &format!("Eliminado «{title}»"),
+                "info",
+                Some(&undo_url),
+            )) {
+                resp.headers_mut().insert("HX-Trigger", hv);
+            }
+            if let Ok(loc) = axum::http::HeaderValue::from_str("/catalogo") {
+                resp.headers_mut().insert("HX-Redirect", loc);
+            }
+            return resp;
+        }
+    }
+    if let Some((aid, _)) = undo_id {
+        Redirect::to(&format!("/catalogo?undo={aid}")).into_response()
+    } else {
+        Redirect::to("/catalogo").into_response()
+    }
 }
 
 #[derive(Deserialize)]
@@ -782,14 +967,16 @@ pub async fn delete_consumo_post(
     Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
     Path((id, cid)): Path<(i64, i64)>,
 ) -> Response {
-    let _user = match require_user_or_redirect(&user_opt) {
+    let user = match require_user_or_redirect(&user_opt) {
         Ok(u) => u,
         Err(resp) => return resp,
     };
     let _ = state.db.with_conn(|c| {
         c.execute(
-            "DELETE FROM consumos WHERE id = ?1 AND media_item_id = ?2",
-            rusqlite::params![cid, id],
+            "DELETE FROM consumos
+             WHERE id = ?1 AND media_item_id = ?2
+               AND EXISTS (SELECT 1 FROM media_items WHERE id = ?2 AND usuario_id = ?3)",
+            rusqlite::params![cid, id, user.id],
         )?;
         Ok(())
     });
@@ -834,14 +1021,16 @@ pub async fn delete_cita_post(
     Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
     Path((id, qid)): Path<(i64, i64)>,
 ) -> Response {
-    let _user = match require_user_or_redirect(&user_opt) {
+    let user = match require_user_or_redirect(&user_opt) {
         Ok(u) => u,
         Err(resp) => return resp,
     };
     let _ = state.db.with_conn(|c| {
         c.execute(
-            "DELETE FROM book_quotes WHERE id = ?1 AND media_item_id = ?2",
-            rusqlite::params![qid, id],
+            "DELETE FROM book_quotes
+             WHERE id = ?1 AND media_item_id = ?2
+               AND EXISTS (SELECT 1 FROM media_items WHERE id = ?2 AND usuario_id = ?3)",
+            rusqlite::params![qid, id, user.id],
         )?;
         Ok(())
     });
@@ -944,6 +1133,205 @@ pub async fn recomendar_casa(
     Redirect::to(&format!("/item/{id}")).into_response()
 }
 
+pub async fn portadas_alternativas(
+    State(state): State<AppState>,
+    Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+) -> Response {
+    let user = match require_user_or_redirect(&user_opt) {
+        Ok(u) => u,
+        Err(resp) => return resp,
+    };
+    let Some(item) = state
+        .db
+        .with_conn(|c| get_item_by_id(c, user.id, id))
+        .ok()
+        .flatten()
+    else {
+        return (StatusCode::NOT_FOUND, "Obra no encontrada").into_response();
+    };
+    let ext_ids = state
+        .db
+        .with_conn(|c| get_external_ids(c, id))
+        .unwrap_or_default();
+    let cfg = state.settings_snapshot();
+    let mut candidates: Vec<String> = Vec::new();
+    let push_unique = |list: &mut Vec<String>, u: String| {
+        if (u.starts_with("http://") || u.starts_with("https://")) && !list.contains(&u) {
+            list.push(u);
+        }
+    };
+
+    // 1. Si hay ID TMDB o se puede buscar en TMDB
+    if !cfg.tmdb_api_key.is_empty()
+        && matches!(item.media_type, MediaType::Pelicula | MediaType::Serie | MediaType::Anime)
+    {
+        if let Some(tid) = ext_ids
+            .iter()
+            .find(|e| e.source == "tmdb")
+            .and_then(|e| e.external_id.parse::<i64>().ok())
+        {
+            if let Ok(posters) =
+                tokio::time::timeout(std::time::Duration::from_secs(6), mc_core::providers::tmdb::fetch_posters(tid, item.media_type, &cfg.tmdb_api_key))
+                    .await
+                    .unwrap_or(Ok(vec![]))
+            {
+                for p in posters.into_iter().take(6) {
+                    push_unique(&mut candidates, p);
+                }
+            }
+        }
+    }
+
+    // 2. Por tipo de medio
+    match item.media_type {
+        MediaType::Anime | MediaType::Manga => {
+            if let Ok(Ok(res)) = tokio::time::timeout(
+                std::time::Duration::from_secs(6),
+                mc_core::providers::anilist::search(&item.title, item.media_type, 6),
+            )
+            .await
+            {
+                for r in res {
+                    if let Some(c) = r.cover_url {
+                        push_unique(&mut candidates, c);
+                    }
+                }
+            }
+        }
+        MediaType::Videojuego => {
+            if let Some(app_id) = ext_ids
+                .iter()
+                .find(|e| e.source == "steam")
+                .map(|e| e.external_id.clone())
+            {
+                push_unique(&mut candidates, mc_core::providers::steam_store::vertical_cover_url(&app_id));
+            }
+            if let Ok(Ok(res)) = tokio::time::timeout(
+                std::time::Duration::from_secs(6),
+                mc_core::providers::steam_store::search(&item.title),
+            )
+            .await
+            {
+                for r in res.into_iter().take(5) {
+                    if let Some(c) = r.cover_url {
+                        push_unique(&mut candidates, c);
+                    }
+                }
+            }
+        }
+        MediaType::Libro => {
+            if let Ok(Ok(res)) = tokio::time::timeout(
+                std::time::Duration::from_secs(6),
+                mc_core::providers::googlebooks::search(&item.title, &cfg.google_books_api_key, 4),
+            )
+            .await
+            {
+                for r in res {
+                    if let Some(c) = r.cover_url {
+                        push_unique(&mut candidates, c);
+                    }
+                }
+            }
+            if let Ok(Ok(res)) = tokio::time::timeout(
+                std::time::Duration::from_secs(6),
+                mc_core::providers::openlibrary::search(&item.title, 4),
+            )
+            .await
+            {
+                for r in res {
+                    if let Some(c) = r.cover_url {
+                        push_unique(&mut candidates, c);
+                    }
+                }
+            }
+        }
+        MediaType::Serie => {
+            if let Ok(Ok(res)) = tokio::time::timeout(
+                std::time::Duration::from_secs(6),
+                mc_core::providers::tvmaze::search(&item.title),
+            )
+            .await
+            {
+                for r in res.into_iter().take(4) {
+                    if let Some(c) = r.cover_url {
+                        push_unique(&mut candidates, c);
+                    }
+                }
+            }
+        }
+        MediaType::Podcast => {
+            if let Ok(Ok(res)) = tokio::time::timeout(
+                std::time::Duration::from_secs(6),
+                mc_core::providers::itunes_rss::search_itunes(&item.title, 4),
+            )
+            .await
+            {
+                for r in res {
+                    if let Some(c) = r.cover_url {
+                        push_unique(&mut candidates, c);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+
+    // 3. Wikipedia fallback si hay pocos
+    if candidates.len() < 3 {
+        if let Ok(Ok(Some(url))) = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            mc_core::providers::wikipedia::find_cover(&item.title),
+        )
+        .await
+        {
+            push_unique(&mut candidates, url);
+        }
+    }
+
+    candidates.truncate(12);
+    state.render(
+        "partials/cover_alternatives.html",
+        json!({
+            "item_id": id,
+            "candidates": candidates,
+        }),
+    )
+}
+
+#[derive(Deserialize)]
+pub struct CoverUrlForm {
+    pub cover_url: String,
+}
+
+pub async fn portada_url_post(
+    State(state): State<AppState>,
+    Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
+    Path(id): Path<i64>,
+    Form(form): Form<CoverUrlForm>,
+) -> Response {
+    let user = match require_user_or_redirect(&user_opt) {
+        Ok(u) => u,
+        Err(resp) => return resp,
+    };
+    let url = form.cover_url.trim();
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return (StatusCode::BAD_REQUEST, "URL de portada inválida").into_response();
+    }
+    let data_dir = state.data_dir();
+    let local_opt = mc_core::covers::download_and_cache_cover(&data_dir, url)
+        .await
+        .ok();
+    let _ = state.db.with_conn(|c| {
+        c.execute(
+            "UPDATE media_items SET cover_url = ?1, cover_local = COALESCE(?2, cover_local), cover_checked_at = datetime('now'), updated_at = datetime('now') WHERE id = ?3 AND usuario_id = ?4",
+            rusqlite::params![url, local_opt, id, user.id],
+        )?;
+        Ok(())
+    });
+    Redirect::to(&format!("/item/{id}")).into_response()
+}
+
 pub async fn deshacer(
     State(state): State<AppState>,
     Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
@@ -963,34 +1351,150 @@ pub async fn deshacer(
     };
     let payload: serde_json::Value = serde_json::from_str(&act.payload_json).unwrap_or_default();
 
-    let _ = state.db.with_conn(|c| {
-        match act.action_type.as_str() {
-            "estado" => {
-                if let (Some(iid), Some(prev)) = (
-                    payload.get("item_id").and_then(|v| v.as_i64()),
-                    payload.get("prev_status").and_then(|v| v.as_str()),
-                ) {
-                    if let Ok(st) = MediaStatus::from_str(prev) {
-                        update_status_and_rating(c, user.id, iid, Some(st), None, None)?;
+    let restored_item_id: Option<i64> = state
+        .db
+        .with_conn(|c| {
+            let mut restored = None;
+            match act.action_type.as_str() {
+                "estado" => {
+                    if let (Some(iid), Some(prev)) = (
+                        payload.get("item_id").and_then(|v| v.as_i64()),
+                        payload.get("prev_status").and_then(|v| v.as_str()),
+                    ) {
+                        if let Ok(st) = MediaStatus::from_str(prev) {
+                            update_status_and_rating(c, user.id, iid, Some(st), None, None)?;
+                        }
                     }
                 }
-            }
-            "temporada" => {
-                if let Some(arr) = payload.get("episode_ids").and_then(|v| v.as_array()) {
-                    for eid in arr.iter().filter_map(|v| v.as_i64()) {
-                        c.execute(
-                            "UPDATE episodes SET watched = 0, watched_at = NULL WHERE id = ?1",
-                            rusqlite::params![eid],
-                        )?;
+                "temporada" => {
+                    if let Some(arr) = payload.get("episode_ids").and_then(|v| v.as_array()) {
+                        for eid in arr.iter().filter_map(|v| v.as_i64()) {
+                            c.execute(
+                                "UPDATE episodes SET watched = 0, watched_at = NULL WHERE id = ?1",
+                                rusqlite::params![eid],
+                            )?;
+                        }
                     }
                 }
+                "eliminar_item" => {
+                    if let Some(item_val) = payload.get("item") {
+                        if let Ok(it) = serde_json::from_value::<mc_core::models::MediaItem>(item_val.clone()) {
+                            let new_in = NewMediaItem {
+                                media_type: Some(it.media_type),
+                                title: it.title.clone(),
+                                original_title: it.original_title.clone(),
+                                external_source: it.external_source.clone(),
+                                external_id: it.external_id.clone(),
+                                cover_url: it.cover_url.clone(),
+                                year: it.year,
+                                creator: it.creator.clone(),
+                                overview: it.overview.clone(),
+                                status: Some(it.status),
+                                priority: Some(it.priority),
+                                rating_100: it.rating_100,
+                                runtime_minutes: it.runtime_minutes,
+                                page_count: it.page_count,
+                                hltb_main: it.hltb_main,
+                                hltb_extra: it.hltb_extra,
+                                hltb_100: it.hltb_100,
+                                playtime_hours: it.playtime_hours,
+                                storefront: it.storefront.clone(),
+                                book_format: it.book_format,
+                                isbn: it.isbn.clone(),
+                                volumes_total: it.volumes_total,
+                                plataforma: it.plataforma.clone(),
+                                saga: it.saga.clone(),
+                                saga_order: it.saga_order,
+                                release_date: it.release_date.clone(),
+                                started_at: it.started_at.clone(),
+                                completed_at: it.completed_at.clone(),
+                                notes: it.notes.clone(),
+                                review: it.review.clone(),
+                                generos: it.generos.clone(),
+                                tags: it.tags.clone(),
+                                ..Default::default()
+                            };
+                            let created = create_item(c, user.id, &new_in)?;
+                            if let Some(cl) = it.cover_local.as_deref() {
+                                let _ = c.execute(
+                                    "UPDATE media_items SET cover_local = ?1 WHERE id = ?2",
+                                    rusqlite::params![cl, created.id],
+                                );
+                            }
+                            if let Some(exts) = payload.get("external_ids").and_then(|v| v.as_array()) {
+                                for e in exts {
+                                    if let (Some(src), Some(eid)) = (
+                                        e.get("source").and_then(|v| v.as_str()),
+                                        e.get("external_id").and_then(|v| v.as_str()),
+                                    ) {
+                                        let eurl = e.get("external_url").and_then(|v| v.as_str());
+                                        let _ = add_external_id(c, created.id, src, eid, eurl);
+                                    }
+                                }
+                            }
+                            if let Some(cons) = payload.get("consumos").and_then(|v| v.as_array()) {
+                                for co in cons {
+                                    let _ = add_consumo(
+                                        c,
+                                        created.id,
+                                        co.get("started_at").and_then(|v| v.as_str()),
+                                        co.get("completed_at").and_then(|v| v.as_str()),
+                                        co.get("rating_100").and_then(|v| v.as_i64()),
+                                        co.get("review").and_then(|v| v.as_str()).unwrap_or(""),
+                                        co.get("format").and_then(|v| v.as_str()),
+                                    );
+                                }
+                            }
+                            if let Some(qs) = payload.get("quotes").and_then(|v| v.as_array()) {
+                                for q in qs {
+                                    if let Some(qt) = q.get("quote_text").and_then(|v| v.as_str()) {
+                                        let _ = add_book_quote(
+                                            c,
+                                            created.id,
+                                            q.get("page").and_then(|v| v.as_i64()),
+                                            q.get("chapter").and_then(|v| v.as_str()),
+                                            qt,
+                                            q.get("note").and_then(|v| v.as_str()).unwrap_or(""),
+                                        );
+                                    }
+                                }
+                            }
+                            if let Some(eps) = payload.get("episodes").and_then(|v| v.as_array()) {
+                                for e in eps {
+                                    let sn = e.get("season_number").and_then(|v| v.as_i64()).unwrap_or(1);
+                                    let en = e.get("episode_number").and_then(|v| v.as_i64()).unwrap_or(1);
+                                    let _ = c.execute(
+                                        "INSERT OR IGNORE INTO episodes (item_id, season_number, episode_number, name, overview, air_date, runtime_minutes, watched, watched_at, rating_100, notes, audio_url)
+                                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                                        rusqlite::params![
+                                            created.id,
+                                            sn,
+                                            en,
+                                            e.get("name").and_then(|v| v.as_str()).unwrap_or(""),
+                                            e.get("overview").and_then(|v| v.as_str()).unwrap_or(""),
+                                            e.get("air_date").and_then(|v| v.as_str()),
+                                            e.get("runtime_minutes").and_then(|v| v.as_i64()),
+                                            if e.get("watched").and_then(|v| v.as_bool()).unwrap_or(false) { 1 } else { 0 },
+                                            e.get("watched_at").and_then(|v| v.as_str()),
+                                            e.get("rating_100").and_then(|v| v.as_i64()),
+                                            e.get("notes").and_then(|v| v.as_str()).unwrap_or(""),
+                                            e.get("audio_url").and_then(|v| v.as_str()),
+                                        ],
+                                    );
+                                }
+                            }
+                            restored = Some(created.id);
+                        }
+                    }
+                }
+                _ => {}
             }
-            _ => {}
-        }
-        Ok(())
-    });
+            Ok(restored)
+        })
+        .ok()
+        .flatten();
 
-    (
+    let mut resp = (
         StatusCode::OK,
         [(
             "HX-Trigger",
@@ -998,5 +1502,11 @@ pub async fn deshacer(
         )],
         "Deshecho",
     )
-        .into_response()
+        .into_response();
+    if let Some(rid) = restored_item_id {
+        if let Ok(hv) = axum::http::HeaderValue::from_str(&format!("/item/{rid}")) {
+            resp.headers_mut().insert("HX-Redirect", hv);
+        }
+    }
+    resp
 }

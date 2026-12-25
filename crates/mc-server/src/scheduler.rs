@@ -150,20 +150,41 @@ pub fn spawn_scheduler(state: AppState) -> Vec<JoinHandle<()>> {
                     );
                     continue;
                 }
-                match mc_core::providers::steam_user::fetch_owned_games(
-                    &cfg.steam_api_key,
-                    &cfg.steam_id,
-                )
-                .await
-                {
-                    Ok(games) => {
-                        let msg = format!("Sincronizados {} juegos de Steam", games.len());
-                        st.jobs.record("sync_steam", "ok", &msg);
+                let users = st
+                    .db
+                    .with_conn(mc_core::repo::list_usuarios)
+                    .unwrap_or_default();
+                let mut total_created = 0usize;
+                let mut total_updated = 0usize;
+                let mut last_err: Option<String> = None;
+                let data_dir = st.data_dir();
+                for u in users {
+                    match crate::routes::tools::sync_steam_library_for_user(
+                        &st.db,
+                        &data_dir,
+                        u.id,
+                        &cfg.steam_api_key,
+                        &cfg.steam_id,
+                    )
+                    .await
+                    {
+                        Ok(rep) => {
+                            total_created += rep.created;
+                            total_updated += rep.updated;
+                        }
+                        Err(e) => {
+                            last_err = Some(e.to_string());
+                        }
                     }
-                    Err(e) => {
-                        st.jobs
-                            .record("sync_steam", "error", &format!("Error Steam: {e}"));
-                    }
+                }
+                if let Some(err) = last_err {
+                    st.jobs
+                        .record("sync_steam", "error", &format!("Error Steam: {err}"));
+                } else {
+                    let msg = format!(
+                        "Steam auto-sync: {total_created} creados, {total_updated} actualizados"
+                    );
+                    st.jobs.record("sync_steam", "ok", &msg);
                 }
             }
         }));
@@ -209,27 +230,103 @@ async fn refresh_following_once(state: &AppState) -> String {
             .unwrap_or_default();
 
         for it in items {
-            let new_eps = if it.media_type == mc_core::models::MediaType::Podcast {
-                if let (Some(src), Some(ext)) = (
-                    it.external_source.as_deref(),
-                    it.external_id.as_deref(),
-                ) {
-                    if src == "rss" {
-                        mc_core::providers::itunes_rss::fetch_and_parse_feed(ext)
+            let ext_ids = state
+                .db
+                .with_conn(|c| mc_core::repo::get_external_ids(c, it.id))
+                .unwrap_or_default();
+            let find_ext = |src: &str| -> Option<String> {
+                ext_ids
+                    .iter()
+                    .find(|e| e.source == src)
+                    .map(|e| e.external_id.clone())
+                    .or_else(|| {
+                        if it.external_source.as_deref() == Some(src) {
+                            it.external_id.clone()
+                        } else {
+                            None
+                        }
+                    })
+            };
+
+            let new_eps = match it.media_type {
+                mc_core::models::MediaType::Podcast => {
+                    let feed_url = find_ext("rss")
+                        .or_else(|| {
+                            it.external_id
+                                .clone()
+                                .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+                        })
+                        .or_else(|| {
+                            ext_ids.iter().find_map(|e| {
+                                e.url
+                                    .clone()
+                                    .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
+                            })
+                        });
+                    if let Some(url) = feed_url {
+                        mc_core::providers::itunes_rss::fetch_and_parse_feed(&url)
                             .await
                             .ok()
                             .map(|pf| pf.episodes)
                     } else {
                         None
                     }
-                } else {
-                    None
                 }
-            } else {
-                None
+                mc_core::models::MediaType::Serie => {
+                    let tmdb_id = find_ext("tmdb").and_then(|s| s.parse::<i64>().ok());
+                    if let (Some(tid), false) = (tmdb_id, cfg.tmdb_api_key.is_empty()) {
+                        mc_core::providers::tmdb::fetch_tv_details(
+                            tid,
+                            &cfg.tmdb_api_key,
+                            &cfg.tmdb_language,
+                        )
+                        .await
+                        .ok()
+                        .flatten()
+                        .map(|d| d.episodes)
+                    } else if let Some(tvm_id) = find_ext("tvmaze") {
+                        mc_core::providers::tvmaze::fetch_details(&tvm_id)
+                            .await
+                            .ok()
+                            .flatten()
+                            .map(|d| d.episodes)
+                    } else {
+                        None
+                    }
+                }
+                mc_core::models::MediaType::Anime => {
+                    let ani_id = find_ext("anilist").and_then(|s| s.parse::<i64>().ok());
+                    let tmdb_id = find_ext("tmdb").and_then(|s| s.parse::<i64>().ok());
+                    if let Some(aid) = ani_id {
+                        mc_core::providers::anilist::fetch_details(
+                            aid,
+                            mc_core::models::MediaType::Anime,
+                        )
+                        .await
+                        .ok()
+                        .flatten()
+                        .map(|d| d.episodes)
+                    } else if let (Some(tid), false) = (tmdb_id, cfg.tmdb_api_key.is_empty()) {
+                        mc_core::providers::tmdb::fetch_tv_details(
+                            tid,
+                            &cfg.tmdb_api_key,
+                            &cfg.tmdb_language,
+                        )
+                        .await
+                        .ok()
+                        .flatten()
+                        .map(|d| d.episodes)
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
             };
 
             if let Some(eps) = new_eps {
+                if eps.is_empty() {
+                    continue;
+                }
                 let before = state
                     .db
                     .with_conn(|c| mc_core::repo::list_episodes(c, it.id))
@@ -246,6 +343,37 @@ async fn refresh_following_once(state: &AppState) -> String {
                 refreshed += 1;
                 if after > before {
                     let delta = after - before;
+                    // Si estaba en al_dia o completado y hay episodios ya emitidos sin ver, pasar a en_progreso
+                    let today_s = Utc::now().format("%Y-%m-%d").to_string();
+                    let has_unwatched_aired: bool = state
+                        .db
+                        .with_conn(|c| {
+                            Ok(c.query_row(
+                                "SELECT EXISTS(
+                                    SELECT 1 FROM episodes
+                                    WHERE item_id = ?1 AND watched = 0
+                                      AND air_date IS NOT NULL AND air_date != '' AND air_date <= ?2
+                                )",
+                                rusqlite::params![it.id, today_s],
+                                |r| r.get::<_, i64>(0),
+                            )? != 0)
+                        })
+                        .unwrap_or(false);
+                    if has_unwatched_aired
+                        && matches!(
+                            it.status,
+                            mc_core::models::MediaStatus::AlDia
+                                | mc_core::models::MediaStatus::Completado
+                        )
+                    {
+                        let _ = state.db.with_conn(|c| {
+                            c.execute(
+                                "UPDATE media_items SET status = 'en_progreso', updated_at = datetime('now') WHERE id = ?1 AND usuario_id = ?2",
+                                rusqlite::params![it.id, u.id],
+                            )?;
+                            Ok(())
+                        });
+                    }
                     let prefix = if multi_user {
                         format!("[{}] ", u.nombre)
                     } else {

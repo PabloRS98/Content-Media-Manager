@@ -373,3 +373,401 @@ async fn auto_login_on_prod_db_snapshot() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
 }
+
+#[tokio::test]
+async fn block4_genre_isolation_by_account() {
+    let (_tmp, state) = temp_state(None);
+    let (ua, ub, drama_id) = state
+        .db
+        .with_conn(|c| {
+            let ua = mc_core::repo::create_usuario(c, "Alice", None)?;
+            let ub = mc_core::repo::create_usuario(c, "Bob", None)?;
+            mc_core::repo::create_item(
+                c,
+                ua.id,
+                &NewMediaItem {
+                    media_type: Some(MediaType::Pelicula),
+                    title: "Movie A".to_string(),
+                    generos: vec!["Drama".to_string()],
+                    ..Default::default()
+                },
+            )?;
+            mc_core::repo::create_item(
+                c,
+                ub.id,
+                &NewMediaItem {
+                    media_type: Some(MediaType::Pelicula),
+                    title: "Movie B".to_string(),
+                    generos: vec!["Drama".to_string()],
+                    ..Default::default()
+                },
+            )?;
+            let gid: i64 = c.query_row("SELECT id FROM generos WHERE nombre = 'Drama'", [], |r| r.get(0))?;
+            Ok((ua, ub, gid))
+        })
+        .unwrap();
+
+    let tok_a = mc_core::auth::sign_session(ua.id, ua.sesion_version, &state.session_secret).unwrap();
+    let app = build_app(state.clone()).await;
+
+    let resp = app
+        .oneshot(
+            Request::post("/generos/renombrar")
+                .header("sec-fetch-site", "same-origin")
+                .header(header::COOKIE, format!("media_catalog_sesion={tok_a}"))
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(format!("genero_id={drama_id}&nuevo_nombre=Drama+A")))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+
+    // Alice tiene "Drama A"; Bob conserva "Drama" intacto
+    let (alice_g, bob_g) = state
+        .db
+        .with_conn(|c| {
+            let ag: String = c.query_row(
+                "SELECT g.nombre FROM media_items m JOIN media_item_generos mig ON mig.media_item_id = m.id JOIN generos g ON g.id = mig.genero_id WHERE m.usuario_id = ?1",
+                rusqlite::params![ua.id],
+                |r| r.get(0),
+            )?;
+            let bg: String = c.query_row(
+                "SELECT g.nombre FROM media_items m JOIN media_item_generos mig ON mig.media_item_id = m.id JOIN generos g ON g.id = mig.genero_id WHERE m.usuario_id = ?1",
+                rusqlite::params![ub.id],
+                |r| r.get(0),
+            )?;
+            Ok((ag, bg))
+        })
+        .unwrap();
+    assert_eq!(alice_g, "Drama A");
+    assert_eq!(bob_g, "Drama");
+}
+
+#[tokio::test]
+async fn block4_delete_item_and_undo_restores_it() {
+    let (_tmp, state) = temp_state(None);
+    let item_id = state
+        .db
+        .with_conn(|c| {
+            let u = mc_core::repo::create_usuario(c, "Tester", None)?;
+            let it = mc_core::repo::create_item(
+                c,
+                u.id,
+                &NewMediaItem {
+                    media_type: Some(MediaType::Libro),
+                    title: "El Imperio Final".to_string(),
+                    creator: Some("Brandon Sanderson".to_string()),
+                    ..Default::default()
+                },
+            )?;
+            Ok(it.id)
+        })
+        .unwrap();
+
+    let app = build_app(state.clone()).await;
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post(format!("/item/{item_id}/eliminar"))
+                .header("sec-fetch-site", "same-origin")
+                .header("hx-request", "true")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let hx = resp
+        .headers()
+        .get("hx-trigger")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_string();
+    assert!(hx.contains("/deshacer/"));
+    let parsed: serde_json::Value = serde_json::from_str(&hx).unwrap();
+    let undo_url = parsed["showToast"]["undoUrl"].as_str().unwrap().to_string();
+
+    // Verify deleted
+    let count_after_del: i64 = state
+        .db
+        .with_conn(|c| Ok(c.query_row("SELECT COUNT(*) FROM media_items", [], |r| r.get(0))?))
+        .unwrap();
+    assert_eq!(count_after_del, 0);
+
+    // Undo
+    let resp = app
+        .oneshot(
+            Request::post(&undo_url)
+                .header("sec-fetch-site", "same-origin")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let restored_title: String = state
+        .db
+        .with_conn(|c| Ok(c.query_row("SELECT title FROM media_items LIMIT 1", [], |r| r.get(0))?))
+        .unwrap();
+    assert_eq!(restored_title, "El Imperio Final");
+}
+
+#[tokio::test]
+async fn block4_calendar_month_grid_and_navigation() {
+    let (_tmp, state) = temp_state(None);
+    state
+        .db
+        .with_conn(|c| {
+            let u = mc_core::repo::create_usuario(c, "Tester", None)?;
+            mc_core::repo::create_item(
+                c,
+                u.id,
+                &NewMediaItem {
+                    media_type: Some(MediaType::Pelicula),
+                    title: "Estreno Navideño".to_string(),
+                    release_date: Some("2026-12-25".to_string()),
+                    ..Default::default()
+                },
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+    let app = build_app(state).await;
+    let resp = app
+        .oneshot(
+            Request::get("/calendario?vista=mes&ym=2026-12")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let html = body_string(resp.into_body()).await;
+    assert!(html.contains("mc-cal-grid"));
+    assert!(html.contains("Diciembre 2026"));
+    assert!(html.contains("ym=2026-11"));
+    assert!(html.contains("ym=2027-01"));
+    assert!(html.contains("Estreno Navideño"));
+}
+
+#[tokio::test]
+async fn block4_login_rate_limiter_and_password_change() {
+    let (_tmp, state) = temp_state(None);
+    let user = state
+        .db
+        .with_conn(|c| {
+            let pw = mc_core::auth::hash_password("secret1234")?;
+            mc_core::repo::create_usuario(c, "Protected", Some(&pw))
+        })
+        .unwrap();
+
+    let app = build_app(state.clone()).await;
+    // 5 fallos libres -> 401
+    for _ in 0..5 {
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::post("/cuentas/entrar")
+                    .header("sec-fetch-site", "same-origin")
+                    .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                    .body(Body::from(format!("usuario_id={}&password=wrong", user.id)))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+    }
+    // 6º fallo activa bloqueo
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/cuentas/entrar")
+                .header("sec-fetch-site", "same-origin")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(format!("usuario_id={}&password=wrong", user.id)))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post("/cuentas/entrar")
+                .header("sec-fetch-site", "same-origin")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(format!("usuario_id={}&password=wrong", user.id)))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::TOO_MANY_REQUESTS);
+
+    // Cambio de contraseña incrementa sesion_version
+    let tok = mc_core::auth::sign_session(user.id, user.sesion_version, &state.session_secret).unwrap();
+    let resp = app
+        .oneshot(
+            Request::post("/ajustes/password")
+                .header("sec-fetch-site", "same-origin")
+                .header(header::COOKIE, format!("media_catalog_sesion={tok}"))
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from("actual=secret1234&nueva=newsecret5678"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+
+    let updated_ver: i64 = state
+        .db
+        .with_conn(|c| {
+            Ok(c.query_row(
+                "SELECT sesion_version FROM usuarios WHERE id = ?1",
+                rusqlite::params![user.id],
+                |r| r.get(0),
+            )?)
+        })
+        .unwrap();
+    assert_eq!(updated_ver, user.sesion_version + 1);
+}
+
+#[tokio::test]
+async fn block4_episode_note_and_season_status_recalc() {
+    let (_tmp, state) = temp_state(None);
+    let (item_id, ep_id) = state
+        .db
+        .with_conn(|c| {
+            let u = mc_core::repo::create_usuario(c, "Tester", None)?;
+            let it = mc_core::repo::create_item(
+                c,
+                u.id,
+                &NewMediaItem {
+                    media_type: Some(MediaType::Serie),
+                    title: "Andor".to_string(),
+                    status: Some(MediaStatus::Pendiente),
+                    ..Default::default()
+                },
+            )?;
+            c.execute(
+                "UPDATE media_items SET airing_status = 'ended' WHERE id = ?1",
+                rusqlite::params![it.id],
+            )?;
+            mc_core::repo::upsert_episodes(
+                c,
+                it.id,
+                &[mc_core::models::EpisodeData {
+                    season_number: 1,
+                    episode_number: 1,
+                    name: Some("Kassa".to_string()),
+                    overview: String::new(),
+                    air_date: Some("2022-09-21".to_string()),
+                    runtime_minutes: None,
+                    audio_url: None,
+                }],
+            )?;
+            let eps = mc_core::repo::list_episodes(c, it.id)?;
+            Ok((it.id, eps[0].id))
+        })
+        .unwrap();
+
+    let app = build_app(state.clone()).await;
+
+    // Guardar nota/timestamp en episodio
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::post(format!("/item/{item_id}/episodio/{ep_id}/nota"))
+                .header("sec-fetch-site", "same-origin")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from("rating=92&notes=14%3A20+%E2%80%94+idea+clave"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let html = body_string(resp.into_body()).await;
+    assert!(html.contains("14:20"));
+
+    // Marcar temporada 1 recalcula estado a completado (serie ended)
+    let resp = app
+        .oneshot(
+            Request::post(format!("/item/{item_id}/temporada/1/marcar"))
+                .header("sec-fetch-site", "same-origin")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::SEE_OTHER);
+
+    let st: String = state
+        .db
+        .with_conn(|c| {
+            Ok(c.query_row(
+                "SELECT status FROM media_items WHERE id = ?1",
+                rusqlite::params![item_id],
+                |r| r.get(0),
+            )?)
+        })
+        .unwrap();
+    assert_eq!(st, "completado");
+}
+
+#[tokio::test]
+async fn block4_palette_external_button_clean_static_url_and_steam_route() {
+    let (_tmp, state) = temp_state(None);
+    state
+        .db
+        .with_conn(|c| {
+            mc_core::repo::create_usuario(c, "Tester", None)?;
+            Ok(())
+        })
+        .unwrap();
+
+    let app = build_app(state).await;
+
+    // static_url no debe escapar '/' como &#x2f;
+    let resp = app
+        .clone()
+        .oneshot(Request::get("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let home_html = body_string(resp.into_body()).await;
+    assert!(home_html.contains("/static/css/style.css"));
+    assert!(!home_html.contains("&#x2f;static"));
+
+    // Paleta local incluye botón para buscar en fuentes externas
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::get("/paleta?q=Dune&mode=local")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let pal_html = body_string(resp.into_body()).await;
+    assert!(pal_html.contains("mode=externo"));
+    assert!(pal_html.contains("fuentes externas"));
+
+    // POST /importar/steam sin claves devuelve error amigable
+    let resp = app
+        .oneshot(
+            Request::post("/importar/steam")
+                .header("sec-fetch-site", "same-origin")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let steam_html = body_string(resp.into_body()).await;
+    assert!(steam_html.contains("STEAM_API_KEY"));
+}

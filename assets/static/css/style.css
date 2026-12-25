@@ -2427,6 +2427,70 @@ body.bulk-mode .mc-bulk-check { display: block; }
 }
 .mc-toast.error { border-left-color: var(--negative); }
 
+/* ---------- Calendario Mensual ---------- */
+.mc-cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+}
+.mc-cal-head {
+    margin-bottom: 6px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-3);
+    text-align: center;
+}
+.mc-cal-cell {
+    min-height: 92px;
+    padding: 6px;
+    border-radius: var(--r-sm);
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.mc-cal-cell.empty {
+    background: transparent;
+    border-color: transparent;
+}
+.mc-cal-cell.today {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+.mc-cal-day {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-2);
+}
+.mc-cal-events {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.mc-cal-ev {
+    display: flex;
+    flex-direction: column;
+    padding: 3px 5px;
+    border-radius: 4px;
+    background: var(--card);
+    border-left: 2px solid var(--accent);
+    font-size: 0.74rem;
+    text-decoration: none;
+    color: var(--text);
+    line-height: 1.2;
+}
+.mc-cal-ev.estreno {
+    border-left-color: var(--positive);
+}
+@media (max-width: 720px) {
+    .mc-cal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .mc-cal-head { display: none; }
+    .mc-cal-cell.empty { display: none; }
+}
+
 /* ---------- Episodios ---------- */
 .mc-ep-row {
     display: grid;

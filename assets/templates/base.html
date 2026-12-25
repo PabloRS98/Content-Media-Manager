@@ -113,9 +113,13 @@
         <button type="button" class="mc-btn mc-btn-sm mc-btn-ghost" data-close-dialog>Cerrar</button>
     </div>
     <div class="mc-dialog-body">
-        <form hx-get="/paleta" hx-target="#mc-palette-results" hx-trigger="input changed delay:200ms, submit">
+        <form hx-get="/paleta" hx-target="#mc-palette-results" hx-trigger="input changed delay:250ms, change, submit">
             <input type="search" name="q" class="mc-input" placeholder="Título, autor, ISBN, URL IMDb/TMDB/Steam/AniList/RSS…" data-autofocus autocomplete="off">
-            <div class="mc-row" style="margin-top:8px;">
+            <div class="mc-row" style="margin-top:8px;flex-wrap:wrap;gap:6px;">
+                <select name="mode" class="mc-select" style="max-width:190px;" aria-label="Modo de búsqueda">
+                    <option value="local">En mi catálogo</option>
+                    <option value="externo">Añadir desde Internet</option>
+                </select>
                 <select name="tipo" class="mc-select" style="max-width:170px;">
                     <option value="">Todos los medios</option>
                     {% for mt in media_types %}

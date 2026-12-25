@@ -110,3 +110,23 @@
   - `/estadisticas`: `200` (`5.2 ms`)
   - `/ajustes`: `200` (`1.4 ms`)
   - `/estado`: `200` (`2.1 ms`)
+
+## Macro-Bloque 4: Remate final de los 8 puntos al 100% — COMPLETADO
+
+- **Rama**: `v2-rust`
+- **Tests y Clippy**: `cargo clippy --workspace --exclude mc-desktop -- -D warnings` (0 errores, 0 warnings de código) y `cargo test --workspace` (**43/43 tests en verde**: `mc-core` 22 unit + 5 integration, `mc-desktop` 7 unit, `mc-server` 9 integration incluyendo los 6 nuevos del Bloque 4).
+
+### Los 8 remates implementados
+1. **Búsqueda externa real en Paleta `Ctrl+K` y enriquecimiento al añadir**: selector `mode` (`En mi catálogo` / `Añadir desde Internet`), botón HTMX «Buscar en fuentes externas», autodetección en vivo (`ISBN`, `IMDb`, `TMDB`, `Steam`, `AniList`, `RSS`), proveedores por tipo/idioma con timeout de 8 s (`googlebooks`/`openlibrary`, `tmdb`/`wikipedia`, `tmdb`/`tvmaze`, `anilist`, `steam_store`/`rawg`, `itunes_rss`), 3 botones 1 clic (`+ Pendiente`, `+ En curso`, `+ Wishlist`), enriquecimiento `tokio::spawn` en `POST /agregar` (WebP local, episodios, detalles, `hltb::lookup` sin sobrescribir `title` ni borrar `external_ids`), y `GET /descubrir`.
+2. **«Completar portadas» y galería alternativa**: `completar_portadas` busca primero hasta 30 ítems sin `cover_url` (`cover_checked_at`) y luego cachea WebP de hasta 50 con `cover_url` sin `cover_local`; añadidas rutas `GET /item/{id}/portadas-alternativas` y `POST /item/{id}/portada-url` integradas en `#mc-cover-dialog`.
+3. **Steam en 1 clic + Auto-Sync**: función compartida `sync_steam_library_for_user` en `tools.rs` (guarda `playtime_hours` nunca `hltb_main`, `plataforma`/`storefront = "Steam"`, portada vertical 2:3 y logros para hasta 10 juegos recientes), rutas `POST /importar/steam` y `POST /importar/steam/auto-sync`, tarjeta Steam en `importar.html`, y job `sync_steam` conectado en `scheduler.rs`.
+4. **Refresco real de seguidos en `scheduler.rs`**: podcasts (`rss`/`itunes`/URL en `external_ids`), series (`tmdb`/`tvmaze`), anime (`anilist`/`tmdb`), y transición automática de `al_dia`/`completado` a `en_progreso` cuando aparecen episodios emitidos sin ver.
+5. **Aislamiento por cuenta en Géneros, recálculo de temporada y Deshacer al eliminar**: `generos_renombrar`/`generos_fusionar` acotados a `usuario_id` sin tocar otras cuentas; `temporada_marcar` y `marcar_hasta` recalculan `media_items.status` + fechas; `eliminar` guarda snapshot completo en `undo_actions` y `deshacer` restaura ítems eliminados; `delete_consumo_post`/`delete_cita_post` verifican `usuario_id`.
+6. **Nota/timestamp por episodio y cuadrícula mensual en Calendario**: `POST /item/{id}/episodio/{ep_id}/nota` con mini-desplegable y `<audio controls>` en `episode_row.html`; `calendario?vista=mes&ym=YYYY-MM` con matriz Lun–Dom (`mc-cal-grid`), `prev_ym`/`next_ym` y responsive móvil.
+7. **`RateLimiter` en login/password, gestión de contraseña, botón «Probar clave» y `static_url` limpio**: `login_limiter` en `AppState`, `POST /ajustes/password` y `POST /ajustes/cerrar-otras-sesiones` con `sesion_version`, tests para `steam`, `googlebooks` y `retroachievements`, botones `data-test-provider` en `ajustes.html`+`app.js`, y `static_url` usando `Value::from_safe_string` (sin `&#x2f;`).
+8. **Tauri v2 sin clave privada de firma**: eliminado `tauri-plugin-updater` de `mc-desktop` (manteniendo `mc_desktop::updater::check_for_updates` contra GitHub Releases API), añadido `assets/static/index.html` oscuro de arranque y eliminado `"url"` fijo de `tauri.conf.json`.
+
+### Preview en vivo (`:8092`, sin tocar `:8002`)
+- `media-catalog-rs:v2-preview` reconstruida y desplegada en `media-catalog-v2-preview` (`:8092`).
+- Checks `curl`: `/salud` 200, `/` 200 (sin `&#x2f;`), `/paleta?q=Dune&mode=externo&tipo=anime` 200 (AniList), `/calendario?vista=mes` 200 (`mc-cal-grid`), `/ajustes` 200 (sección contraseña + 8 botones Probar), `/importar` 200 (bloque Steam).
+- `media-catalog` (`:8002`) intacto (`healthy`).

@@ -1,30 +1,88 @@
 {% if detected %}
 <div class="mc-panel" style="padding:10px 14px;border-color:var(--accent);margin-bottom:10px;">
     <strong>{{ detected.label }}</strong>
+    {% if not external_results %}
     <div class="mc-row" style="margin-top:6px;">
         <a href="/manual?q={{ detected.value | urlencode }}&tipo={{ detected.tipo }}" class="mc-btn mc-btn-sm mc-btn-primary">Añadir como {{ detected.tipo | tipo_label }}</a>
     </div>
+    {% endif %}
 </div>
 {% endif %}
 
-{% if results %}
+{% if external_results %}
+<div class="mc-eyebrow" style="margin:6px 0 8px;">Resultados externos ({{ external_results | length }})</div>
 <div class="mc-list">
-    {% for it in results %}
-    <a href="/item/{{ it.id }}" class="mc-list-row" style="text-decoration:none;color:inherit;" data-tipo="{{ it.media_type }}">
-        {% set csrc = it.cover_local | cover_src(it.cover_url) %}
-        {% if csrc %}
-        <img src="{{ csrc }}" alt="" class="mc-list-thumb" loading="lazy">
+    {% for r in external_results %}
+    <div class="mc-list-row" style="align-items:flex-start;gap:10px;">
+        {% if r.cover_url %}
+        <img src="{{ r.cover_url }}" alt="" class="mc-list-thumb" loading="lazy">
         {% else %}
         <div class="mc-list-thumb"></div>
         {% endif %}
-        <div>
-            <strong>{{ it.title }}</strong>
-            <div class="mc-muted" style="font-size:0.8rem;">{{ it.media_type | tipo_label }}{% if it.year %} · {{ it.year }}{% endif %}{% if it.creator %} · {{ it.creator }}{% endif %}</div>
+        <div style="flex:1;min-width:0;">
+            <div>
+                <strong>{{ r.title }}</strong>
+                <span class="mc-badge" style="margin-left:6px;">{{ r.source }}</span>
+            </div>
+            <div class="mc-muted" style="font-size:0.8rem;">
+                {{ r.media_type | tipo_label }}{% if r.year %} · {{ r.year }}{% endif %}{% if r.creator %} · {{ r.creator }}{% endif %}
+            </div>
+            {% if r.overview %}
+            <div class="mc-muted" style="font-size:0.78rem;margin-top:3px;">{{ r.overview | truncate_chars(140) }}</div>
+            {% endif %}
+            <form method="post" action="/agregar" class="mc-row" style="margin-top:6px;gap:6px;flex-wrap:wrap;">
+                <input type="hidden" name="title" value="{{ r.title }}">
+                <input type="hidden" name="media_type" value="{{ r.media_type }}">
+                <input type="hidden" name="year" value="{{ r.year or '' }}">
+                <input type="hidden" name="creator" value="{{ r.creator or '' }}">
+                <input type="hidden" name="cover_url" value="{{ r.cover_url or '' }}">
+                <input type="hidden" name="overview" value="{{ r.overview or '' }}">
+                <input type="hidden" name="external_source" value="{{ r.source }}">
+                <input type="hidden" name="external_id" value="{{ r.external_id }}">
+                <button type="submit" name="status" value="pendiente" class="mc-btn mc-btn-sm mc-btn-primary">+ Pendiente</button>
+                <button type="submit" name="status" value="en_progreso" class="mc-btn mc-btn-sm">+ En curso</button>
+                <button type="submit" name="status" value="wishlist" class="mc-btn mc-btn-sm mc-btn-ghost">+ Wishlist</button>
+            </form>
         </div>
-        <span class="mc-badge">{{ it.status | estado_label(it.media_type) }}</span>
-    </a>
+    </div>
     {% endfor %}
 </div>
-{% elif q %}
-<p class="mc-muted">Sin resultados locales para «{{ q }}». <a href="/manual?q={{ q | urlencode }}{% if tipo %}&tipo={{ tipo }}{% endif %}">Crear obra a mano →</a></p>
+{% endif %}
+
+{% if mode != 'externo' %}
+    {% if results %}
+    <div class="mc-eyebrow" style="margin:6px 0 8px;">En tu catálogo ({{ results | length }})</div>
+    <div class="mc-list">
+        {% for it in results %}
+        <a href="/item/{{ it.id }}" class="mc-list-row" style="text-decoration:none;color:inherit;" data-tipo="{{ it.media_type }}">
+            {% set csrc = it.cover_local | cover_src(it.cover_url) %}
+            {% if csrc %}
+            <img src="{{ csrc }}" alt="" class="mc-list-thumb" loading="lazy">
+            {% else %}
+            <div class="mc-list-thumb"></div>
+            {% endif %}
+            <div>
+                <strong>{{ it.title }}</strong>
+                <div class="mc-muted" style="font-size:0.8rem;">{{ it.media_type | tipo_label }}{% if it.year %} · {{ it.year }}{% endif %}{% if it.creator %} · {{ it.creator }}{% endif %}</div>
+            </div>
+            <span class="mc-badge">{{ it.status | estado_label(it.media_type) }}</span>
+        </a>
+        {% endfor %}
+    </div>
+    {% elif q and not external_results %}
+    <p class="mc-muted">Sin resultados locales para «{{ q }}».</p>
+    {% endif %}
+
+    {% if q %}
+    <div class="mc-row" style="margin-top:10px;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="mc-btn mc-btn-sm mc-btn-primary"
+                hx-get="/paleta?q={{ q | urlencode }}&mode=externo&tipo={{ tipo | urlencode }}&lang={{ lang | urlencode }}"
+                hx-target="#mc-palette-results">
+            Buscar «{{ q }}» en fuentes externas
+        </button>
+        <a href="/manual?q={{ q | urlencode }}{% if tipo %}&tipo={{ tipo }}{% endif %}" class="mc-btn mc-btn-sm mc-btn-ghost">Crear obra a mano →</a>
+    </div>
+    {% endif %}
+{% elif q and not external_results %}
+    <p class="mc-muted">Sin resultados externos para «{{ q }}». <a href="/manual?q={{ q | urlencode }}{% if tipo %}&tipo={{ tipo }}{% endif %}">Crear obra a mano →</a></p>
 {% endif %}

@@ -27,6 +27,7 @@ pub struct AppState {
     pub session_secret: String,
     pub schema_version: String,
     pub rate_limiter: Arc<RateLimiter>,
+    pub login_limiter: Arc<RateLimiter>,
     pub jinja: Arc<Environment<'static>>,
     pub jobs: JobStatusRegistry,
 }
@@ -79,6 +80,7 @@ pub fn build_state(mut config: AppSettings, bootstrap: BootstrapConfig) -> Resul
         session_secret: secret,
         schema_version: "2.0.0".to_string(),
         rate_limiter: Arc::new(RateLimiter::default()),
+        login_limiter: Arc::new(RateLimiter::default()),
         jinja,
         jobs: JobStatusRegistry::default(),
     })

@@ -22,6 +22,7 @@ pub fn router() -> Router<AppState> {
         .route("/paleta", get(home::paleta))
         .route("/tengo-tiempo", get(home::tengo_tiempo))
         .route("/sugerencia", get(home::sugerencia))
+        .route("/descubrir", get(home::descubrir))
         .route("/duelo", get(home::duelo))
         // Catalog, Manual Add & Internal Graph
         .route("/catalogo", get(catalog::catalogo))
@@ -40,6 +41,7 @@ pub fn router() -> Router<AppState> {
         .route("/item/{id}/favorito", post(item::favorito))
         .route("/item/{id}/progreso", post(item::progreso))
         .route("/item/{id}/episodio/{ep_id}/toggle", post(item::episodio_toggle))
+        .route("/item/{id}/episodio/{ep_id}/nota", post(item::episodio_nota))
         .route("/item/{id}/marcar-hasta/{ep_id}", post(item::marcar_hasta))
         .route("/item/{id}/temporada/{sn}/marcar", post(item::temporada_marcar))
         .route("/item/{id}/temporada/{sn}/nota", post(item::temporada_nota))
@@ -50,6 +52,8 @@ pub fn router() -> Router<AppState> {
         .route("/item/{id}/citas/{qid}/eliminar", post(item::delete_cita_post))
         .route("/item/{id}/sesion", post(item::add_sesion_post))
         .route("/item/{id}/portada", post(item::upload_portada))
+        .route("/item/{id}/portadas-alternativas", get(item::portadas_alternativas))
+        .route("/item/{id}/portada-url", post(item::portada_url_post))
         .route("/item/{id}/recomendar", post(item::recomendar_casa))
         .route("/deshacer/{action_id}", post(item::deshacer))
         // Lists
@@ -69,6 +73,8 @@ pub fn router() -> Router<AppState> {
         .route("/estadisticas/wrapped", get(activity::wrapped))
         // Tools: Import, Export, Genres, Duplicates, Status
         .route("/importar", get(tools::importar_get))
+        .route("/importar/steam", post(tools::importar_steam_post))
+        .route("/importar/steam/auto-sync", post(tools::importar_steam_auto_sync))
         .route("/importar/{source}", post(tools::importar_post))
         .route("/exportar/json", get(tools::exportar_json))
         .route("/exportar/csv", get(tools::exportar_csv))
@@ -92,6 +98,8 @@ pub fn router() -> Router<AppState> {
         .route("/ajustes/claves/detectar", post(accounts::ajustes_claves_detectar))
         .route("/ajustes/bootstrap", post(accounts::ajustes_bootstrap))
         .route("/ajustes/regenerar-token", post(accounts::ajustes_regen_token))
+        .route("/ajustes/password", post(accounts::ajustes_password))
+        .route("/ajustes/cerrar-otras-sesiones", post(accounts::ajustes_cerrar_otras_sesiones))
         .route("/ajustes/eliminar-cuenta", post(accounts::ajustes_eliminar_cuenta))
         // Webhooks, iCal & Sync API
         .route("/webhooks/plex/{token}", post(api::webhook_plex))

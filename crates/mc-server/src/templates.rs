@@ -21,8 +21,15 @@ pub fn build_jinja_env() -> Environment<'static> {
         }
     });
 
-    env.add_function("static_url", |path: String| -> String {
-        static_url(&path)
+    env.add_function("static_url", |path: String| -> Value {
+        let u = static_url(&path);
+        // Escape any HTML special chars defensively while keeping `/` clean
+        let safe = u
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;");
+        Value::from_safe_string(safe)
     });
 
     env.add_filter("format_rating", |rating_100: Option<i64>, escala: Option<String>| -> String {

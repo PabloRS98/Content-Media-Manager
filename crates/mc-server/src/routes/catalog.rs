@@ -7,9 +7,9 @@ use axum::{
 use mc_core::models::{BookFormat, MediaStatus, MediaType, Priority};
 use mc_core::numeros::{parse_non_negative_f64, parse_positive_i64, rating_to_100};
 use mc_core::repo::{
-    add_item_to_lista, create_item, delete_item, list_generos, list_listas, list_tags,
-    list_usuarios, person_profile, query_catalog, sagas_summary, update_status_and_rating,
-    CatalogQuery, NewMediaItem,
+    add_external_id, add_item_to_lista, create_item, delete_item, enrich_item, get_external_ids,
+    list_generos, list_listas, list_tags, list_usuarios, person_profile, query_catalog,
+    sagas_summary, update_status_and_rating, upsert_episodes, CatalogQuery, NewMediaItem,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -282,8 +282,185 @@ pub async fn completar_portadas(
     let data_dir = state.data_dir();
     let db = state.db.clone();
     let jobs = state.jobs.clone();
+    let cfg = state.settings_snapshot();
 
     tokio::spawn(async move {
+        let timeout_dur = std::time::Duration::from_secs(7);
+
+        // Paso 1: hasta 30 ítems sin cover_url
+        let no_url: Vec<(i64, String, String, Option<i64>)> = db
+            .with_conn(|c| {
+                let mut stmt = c.prepare(
+                    "SELECT id, title, media_type, year FROM media_items
+                     WHERE usuario_id = ?1 AND (cover_url IS NULL OR cover_url = '')
+                     ORDER BY cover_checked_at IS NOT NULL, cover_checked_at ASC, id ASC
+                     LIMIT 30",
+                )?;
+                let rows = stmt.query_map(rusqlite::params![uid], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, Option<i64>>(3)?,
+                    ))
+                })?;
+                Ok(rows.filter_map(|x| x.ok()).collect())
+            })
+            .unwrap_or_default();
+
+        let mut found_url_count = 0usize;
+        for (id, title, mt_s, _year) in no_url {
+            let mt = MediaType::from_str(&mt_s).unwrap_or(MediaType::Pelicula);
+            let ext_ids = db
+                .with_conn(|c| get_external_ids(c, id))
+                .unwrap_or_default();
+            let imdb_id = ext_ids
+                .iter()
+                .find(|e| e.source == "imdb")
+                .map(|e| e.external_id.clone());
+
+            let mut found_cover: Option<String> = None;
+            let mut found_ext: Option<(&str, String)> = None;
+
+            match mt {
+                MediaType::Pelicula | MediaType::Serie if !cfg.tmdb_api_key.is_empty() => {
+                    let query = imdb_id.as_deref().unwrap_or(&title);
+                    if let Ok(Ok(res)) = tokio::time::timeout(
+                        timeout_dur,
+                        mc_core::providers::tmdb::search(query, mt, &cfg.tmdb_api_key, &cfg.tmdb_language),
+                    )
+                    .await
+                    {
+                        if let Some(first) = res.into_iter().next() {
+                            found_cover = first.cover_url;
+                            found_ext = Some(("tmdb", first.external_id));
+                        }
+                    }
+                }
+                MediaType::Pelicula => {}
+                MediaType::Serie => {
+                    if let Ok(Ok(res)) = tokio::time::timeout(
+                        timeout_dur,
+                        mc_core::providers::tvmaze::search(&title),
+                    )
+                    .await
+                    {
+                        if let Some(first) = res.into_iter().next() {
+                            found_cover = first.cover_url;
+                            found_ext = Some(("tvmaze", first.external_id));
+                        }
+                    }
+                }
+                MediaType::Anime | MediaType::Manga => {
+                    if let Ok(Ok(res)) = tokio::time::timeout(
+                        timeout_dur,
+                        mc_core::providers::anilist::search(&title, mt, 1),
+                    )
+                    .await
+                    {
+                        if let Some(first) = res.into_iter().next() {
+                            found_cover = first.cover_url;
+                            found_ext = Some(("anilist", first.external_id));
+                        }
+                    }
+                }
+                MediaType::Libro => {
+                    if let Ok(Ok(res)) = tokio::time::timeout(
+                        timeout_dur,
+                        mc_core::providers::googlebooks::search(&title, &cfg.google_books_api_key, 1),
+                    )
+                    .await
+                    {
+                        if let Some(first) = res.into_iter().next() {
+                            found_cover = first.cover_url;
+                            found_ext = Some(("googlebooks", first.external_id));
+                        }
+                    }
+                    if found_cover.is_none() {
+                        if let Ok(Ok(res)) = tokio::time::timeout(
+                            timeout_dur,
+                            mc_core::providers::openlibrary::search(&title, 1),
+                        )
+                        .await
+                        {
+                            if let Some(first) = res.into_iter().next() {
+                                found_cover = first.cover_url;
+                                found_ext = Some(("openlibrary", first.external_id));
+                            }
+                        }
+                    }
+                }
+                MediaType::Videojuego => {
+                    if let Ok(Ok(res)) = tokio::time::timeout(
+                        timeout_dur,
+                        mc_core::providers::steam_store::search(&title),
+                    )
+                    .await
+                    {
+                        if let Some(first) = res.into_iter().next() {
+                            found_cover = first.cover_url;
+                            found_ext = Some(("steam", first.external_id));
+                        }
+                    }
+                }
+                MediaType::Podcast => {
+                    if let Ok(Ok(res)) = tokio::time::timeout(
+                        timeout_dur,
+                        mc_core::providers::itunes_rss::search_itunes(&title, 1),
+                    )
+                    .await
+                    {
+                        if let Some(first) = res.into_iter().next() {
+                            found_cover = first.cover_url;
+                            found_ext = Some(("itunes", first.external_id));
+                        }
+                    }
+                }
+            }
+
+            if found_cover.is_none() {
+                found_cover = tokio::time::timeout(
+                    std::time::Duration::from_secs(5),
+                    mc_core::providers::wikipedia::find_cover(&title),
+                )
+                .await
+                .ok()
+                .and_then(|r| r.ok())
+                .flatten();
+            }
+
+            if let Some(url) = found_cover {
+                let local = mc_core::covers::download_and_cache_cover(&data_dir, &url)
+                    .await
+                    .ok();
+                let _ = db.with_conn(|c| {
+                    // Regla sagrada: nunca sobrescribir title ni borrar external_ids previos
+                    c.execute(
+                        "UPDATE media_items SET
+                            cover_url = ?1,
+                            cover_local = COALESCE(?2, cover_local),
+                            cover_checked_at = datetime('now')
+                         WHERE id = ?3 AND usuario_id = ?4",
+                        rusqlite::params![url, local, id, uid],
+                    )?;
+                    if let Some((src, eid)) = found_ext.as_ref() {
+                        let _ = add_external_id(c, id, src, eid, None);
+                    }
+                    Ok(())
+                });
+                found_url_count += 1;
+            } else {
+                let _ = db.with_conn(|c| {
+                    c.execute(
+                        "UPDATE media_items SET cover_checked_at = datetime('now') WHERE id = ?1 AND usuario_id = ?2",
+                        rusqlite::params![id, uid],
+                    )?;
+                    Ok(())
+                });
+            }
+        }
+
+        // Paso 2: descargar/convertir a WebP hasta 50 ítems que ya tengan cover_url pero no cover_local
         let missing: Vec<(i64, String)> = db
             .with_conn(|c| {
                 let mut stmt = c.prepare(
@@ -315,7 +492,7 @@ pub async fn completar_portadas(
         jobs.record(
             "completar_portadas",
             "ok",
-            &format!("Portadas cacheadas: {ok_count}"),
+            &format!("URLs halladas: {found_url_count}, WebP cacheadas: {ok_count}"),
         );
     });
 
@@ -462,7 +639,165 @@ pub async fn agregar_post(
     };
 
     match state.db.with_conn(|c| create_item(c, user.id, &input)) {
-        Ok(created) => Redirect::to(&format!("/item/{}", created.id)).into_response(),
+        Ok(created) => {
+            let db = state.db.clone();
+            let data_dir = state.data_dir();
+            let cfg = state.settings_snapshot();
+            let item_id = created.id;
+            let uid = user.id;
+            let title = created.title.clone();
+            let cover_url_opt = created.cover_url.clone();
+            let ext_src = created.external_source.clone();
+            let ext_id = created.external_id.clone();
+
+            // Enriquecimiento en segundo plano (nunca sobrescribe title ni borra external_ids)
+            tokio::spawn(async move {
+                // 1. Descargar y cachear portada en WebP
+                if let Some(url) = cover_url_opt.filter(|u| !u.trim().is_empty()) {
+                    if let Ok(fname) = mc_core::covers::download_and_cache_cover(&data_dir, &url).await {
+                        let _ = db.with_conn(|c| {
+                            c.execute(
+                                "UPDATE media_items SET cover_local = ?1, cover_checked_at = datetime('now') WHERE id = ?2 AND usuario_id = ?3",
+                                rusqlite::params![fname, item_id, uid],
+                            )?;
+                            Ok(())
+                        });
+                    }
+                }
+
+                // 2. Traer detalles y episodios según tipo/proveedor
+                let timeout_dur = std::time::Duration::from_secs(8);
+                match mt {
+                    MediaType::Serie => {
+                        let det = if ext_src.as_deref() == Some("tmdb") && !cfg.tmdb_api_key.is_empty() {
+                            if let Some(tid) = ext_id.as_deref().and_then(|s| s.parse::<i64>().ok()) {
+                                tokio::time::timeout(
+                                    timeout_dur,
+                                    mc_core::providers::tmdb::fetch_tv_details(tid, &cfg.tmdb_api_key, &cfg.tmdb_language),
+                                )
+                                .await
+                                .ok()
+                                .and_then(|r| r.ok())
+                                .flatten()
+                            } else {
+                                None
+                            }
+                        } else if ext_src.as_deref() == Some("tvmaze") {
+                            if let Some(eid) = ext_id.as_deref() {
+                                tokio::time::timeout(timeout_dur, mc_core::providers::tvmaze::fetch_details(eid))
+                                    .await
+                                    .ok()
+                                    .and_then(|r| r.ok())
+                                    .flatten()
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        };
+                        if let Some(d) = det {
+                            let eps = d.episodes.clone();
+                            let _ = db.with_conn(|c| {
+                                let _ = enrich_item(c, uid, item_id, &d, false);
+                                if !eps.is_empty() {
+                                    let _ = upsert_episodes(c, item_id, &eps);
+                                }
+                                Ok(())
+                            });
+                        }
+                    }
+                    MediaType::Pelicula => {
+                        if ext_src.as_deref() == Some("tmdb") && !cfg.tmdb_api_key.is_empty() {
+                            if let Some(tid) = ext_id.as_deref().and_then(|s| s.parse::<i64>().ok()) {
+                                if let Ok(Ok(Some(d))) = tokio::time::timeout(
+                                    timeout_dur,
+                                    mc_core::providers::tmdb::fetch_movie_details(tid, &cfg.tmdb_api_key, &cfg.tmdb_language),
+                                )
+                                .await
+                                {
+                                    let _ = db.with_conn(|c| enrich_item(c, uid, item_id, &d, false));
+                                }
+                            }
+                        }
+                    }
+                    MediaType::Anime | MediaType::Manga => {
+                        if ext_src.as_deref() == Some("anilist") {
+                            if let Some(aid) = ext_id.as_deref().and_then(|s| s.parse::<i64>().ok()) {
+                                if let Ok(Ok(Some(d))) = tokio::time::timeout(
+                                    timeout_dur,
+                                    mc_core::providers::anilist::fetch_details(aid, mt),
+                                )
+                                .await
+                                {
+                                    let eps = d.episodes.clone();
+                                    let _ = db.with_conn(|c| {
+                                        let _ = enrich_item(c, uid, item_id, &d, false);
+                                        if !eps.is_empty() {
+                                            let _ = upsert_episodes(c, item_id, &eps);
+                                        }
+                                        Ok(())
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    MediaType::Podcast => {
+                        if let Some(feed_url) = ext_id.as_deref().filter(|s| s.starts_with("http://") || s.starts_with("https://")) {
+                            if let Ok(Ok(pf)) = tokio::time::timeout(
+                                timeout_dur,
+                                mc_core::providers::itunes_rss::fetch_and_parse_feed(feed_url),
+                            )
+                            .await
+                            {
+                                let _ = db.with_conn(|c| {
+                                    if !pf.episodes.is_empty() {
+                                        let _ = upsert_episodes(c, item_id, &pf.episodes);
+                                    }
+                                    Ok(())
+                                });
+                            }
+                        }
+                    }
+                    MediaType::Videojuego => {
+                        if let Some(hltb) = tokio::time::timeout(
+                            timeout_dur,
+                            mc_core::providers::hltb::lookup(&title),
+                        )
+                        .await
+                        .ok()
+                        .flatten()
+                        {
+                            let _ = db.with_conn(|c| {
+                                c.execute(
+                                    "UPDATE media_items SET
+                                        hltb_main = COALESCE(hltb_main, ?1),
+                                        hltb_extra = COALESCE(hltb_extra, ?2),
+                                        hltb_100 = COALESCE(hltb_100, ?3)
+                                     WHERE id = ?4 AND usuario_id = ?5",
+                                    rusqlite::params![hltb.main_hours, hltb.extra_hours, hltb.completionist_hours, item_id, uid],
+                                )?;
+                                Ok(())
+                            });
+                        }
+                        if ext_src.as_deref() == Some("rawg") && !cfg.rawg_api_key.is_empty() {
+                            if let Some(rid) = ext_id.as_deref() {
+                                if let Ok(Ok(Some(d))) = tokio::time::timeout(
+                                    timeout_dur,
+                                    mc_core::providers::igdb_rawg::rawg_fetch_details(rid, &cfg.rawg_api_key),
+                                )
+                                .await
+                                {
+                                    let _ = db.with_conn(|c| enrich_item(c, uid, item_id, &d, false));
+                                }
+                            }
+                        }
+                    }
+                    MediaType::Libro => {}
+                }
+            });
+
+            Redirect::to(&format!("/item/{}", created.id)).into_response()
+        }
         Err(e) => (StatusCode::BAD_REQUEST, format!("Error creando obra: {e}")).into_response(),
     }
 }

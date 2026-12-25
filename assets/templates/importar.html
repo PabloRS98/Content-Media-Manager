@@ -23,6 +23,25 @@
 {% endif %}
 
 <div class="mc-form-grid" style="grid-template-columns:repeat(auto-fit,minmax(290px,1fr));">
+    <div class="mc-panel" style="border-color:var(--accent);">
+        <h3 style="margin-top:0;">Steam (1 clic)</h3>
+        {% if steam_configured %}
+        <p class="mc-muted" style="font-size:0.84rem;margin:0 0 10px;">Importa o sincroniza tu biblioteca de Steam con horas jugadas, logros y portadas verticales.</p>
+        <form method="post" action="/importar/steam">
+            <button type="submit" class="mc-btn mc-btn-primary mc-btn-sm">Sincronizar biblioteca de Steam</button>
+        </form>
+        <form method="post" action="/importar/steam/auto-sync" class="mc-row" style="margin-top:10px;gap:8px;">
+            <label style="font-size:0.84rem;display:flex;align-items:center;gap:6px;">
+                <input type="checkbox" name="enabled" value="1" {% if steam_auto_sync %}checked{% endif %}>
+                Auto-sync cada 12 horas
+            </label>
+            <button type="submit" class="mc-btn mc-btn-sm mc-btn-ghost">Guardar</button>
+        </form>
+        {% else %}
+        <p class="mc-muted" style="font-size:0.84rem;margin:0 0 10px;">Configura <code>STEAM_API_KEY</code> y <code>STEAM_ID</code> en Ajustes para activar la importación en 1 clic.</p>
+        <a href="/ajustes" class="mc-btn mc-btn-sm">Ir a Ajustes →</a>
+        {% endif %}
+    </div>
     <div class="mc-panel">
         <h3 style="margin-top:0;">Restaurar JSON propio (v1/v2)</h3>
         <form method="post" action="/importar/json" enctype="multipart/form-data">

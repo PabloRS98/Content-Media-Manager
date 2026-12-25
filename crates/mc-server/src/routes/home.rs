@@ -7,7 +7,7 @@ use axum::{
 use chrono::{Datelike, Utc};
 use mc_core::config::get_setting_kv;
 use mc_core::domain::{compute_activity_stats, duel_of_three, recommend_local};
-use mc_core::models::{MediaStatus, MediaType};
+use mc_core::models::{MediaStatus, MediaType, ProviderSearchResult};
 use mc_core::providers::{detect_input, DetectedInput};
 use mc_core::repo::{
     count_by_status, create_usuario, list_annual_goals, list_usuarios, query_catalog, CatalogQuery,
@@ -15,6 +15,7 @@ use mc_core::repo::{
 use serde::Deserialize;
 use serde_json::json;
 use std::str::FromStr;
+use std::time::Duration;
 
 use crate::middleware::{require_user_or_redirect, CurrentUser};
 use crate::templates::base_context;
@@ -266,6 +267,35 @@ pub struct PaletaQuery {
     pub mode: Option<String>,
 }
 
+fn tmdb_lang_from_short(lang: &str, fallback: &str) -> String {
+    match lang.trim().to_lowercase().as_str() {
+        "es" => "es-ES".to_string(),
+        "en" => "en-US".to_string(),
+        "orig" => "en-US".to_string(),
+        _ => {
+            if fallback.trim().is_empty() {
+                "es-ES".to_string()
+            } else {
+                fallback.trim().to_string()
+            }
+        }
+    }
+}
+
+fn search_result_to_json(r: ProviderSearchResult, fallback_mt: MediaType) -> serde_json::Value {
+    let mt = r.media_type.unwrap_or(fallback_mt);
+    json!({
+        "source": r.source,
+        "external_id": r.external_id,
+        "media_type": mt.as_str(),
+        "title": r.title,
+        "year": r.year,
+        "creator": r.creator,
+        "overview": r.overview,
+        "cover_url": r.cover_url,
+    })
+}
+
 pub async fn paleta(
     State(state): State<AppState>,
     Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
@@ -276,6 +306,19 @@ pub async fn paleta(
         Err(resp) => return resp,
     };
     let q = params.q.unwrap_or_default().trim().to_string();
+    let tipo_s = params.tipo.unwrap_or_default().trim().to_string();
+    let lang = params
+        .lang
+        .unwrap_or_else(|| user.idioma_preferido.clone());
+    let mode = params
+        .mode
+        .unwrap_or_else(|| "local".to_string())
+        .trim()
+        .to_lowercase();
+    let cfg = state.settings_snapshot();
+    let tmdb_lang = tmdb_lang_from_short(&lang, &cfg.tmdb_language);
+    let timeout_dur = Duration::from_secs(8);
+
     let detected = detect_input(&q);
     let detected_info = match &detected {
         DetectedInput::Isbn { isbn } => Some(json!({ "kind": "isbn", "label": format!("ISBN detectado: {isbn}"), "value": isbn, "tipo": "libro" })),
@@ -287,14 +330,324 @@ pub async fn paleta(
         DetectedInput::Text { .. } => None,
     };
 
-    let media_types = params
-        .tipo
-        .as_deref()
-        .and_then(|s| MediaType::from_str(s).ok())
-        .into_iter()
-        .collect();
+    let mut external_results: Vec<serde_json::Value> = Vec::new();
 
-    let local_results = if q.is_empty() {
+    // 1. Si el detector reconoció un ID/URL concreto, consultarlo en vivo
+    match &detected {
+        DetectedInput::Isbn { isbn } => {
+            if let Ok(Ok(Some(d))) =
+                tokio::time::timeout(timeout_dur, mc_core::providers::openlibrary::fetch_by_isbn(isbn)).await
+            {
+                external_results.push(json!({
+                    "source": "openlibrary",
+                    "external_id": isbn,
+                    "media_type": "libro",
+                    "title": d.title.unwrap_or_else(|| isbn.clone()),
+                    "year": d.year,
+                    "creator": d.creator,
+                    "overview": d.overview.unwrap_or_default(),
+                    "cover_url": d.cover_url,
+                }));
+            }
+        }
+        DetectedInput::Tmdb { media_type, id } if !cfg.tmdb_api_key.is_empty() => {
+            if let Ok(tid) = id.parse::<i64>() {
+                let det = if *media_type == MediaType::Pelicula {
+                    tokio::time::timeout(
+                        timeout_dur,
+                        mc_core::providers::tmdb::fetch_movie_details(tid, &cfg.tmdb_api_key, &tmdb_lang),
+                    )
+                    .await
+                    .ok()
+                    .and_then(|r| r.ok())
+                    .flatten()
+                } else {
+                    tokio::time::timeout(
+                        timeout_dur,
+                        mc_core::providers::tmdb::fetch_tv_details(tid, &cfg.tmdb_api_key, &tmdb_lang),
+                    )
+                    .await
+                    .ok()
+                    .and_then(|r| r.ok())
+                    .flatten()
+                };
+                if let Some(d) = det {
+                    external_results.push(json!({
+                        "source": "tmdb",
+                        "external_id": id,
+                        "media_type": media_type.as_str(),
+                        "title": d.title.unwrap_or_else(|| id.clone()),
+                        "year": d.year,
+                        "creator": d.creator,
+                        "overview": d.overview.unwrap_or_default(),
+                        "cover_url": d.cover_url,
+                    }));
+                }
+            }
+        }
+        DetectedInput::Steam { app_id } => {
+            external_results.push(json!({
+                "source": "steam",
+                "external_id": app_id,
+                "media_type": "videojuego",
+                "title": format!("Steam App #{app_id}"),
+                "year": serde_json::Value::Null,
+                "creator": serde_json::Value::Null,
+                "overview": "Importado desde URL de Steam Store.",
+                "cover_url": mc_core::providers::steam_store::vertical_cover_url(app_id),
+            }));
+        }
+        DetectedInput::AniList { media_type, id } => {
+            if let Ok(aid) = id.parse::<i64>() {
+                if let Ok(Ok(Some(d))) = tokio::time::timeout(
+                    timeout_dur,
+                    mc_core::providers::anilist::fetch_details(aid, *media_type),
+                )
+                .await
+                {
+                    external_results.push(json!({
+                        "source": "anilist",
+                        "external_id": id,
+                        "media_type": media_type.as_str(),
+                        "title": d.title.unwrap_or_else(|| id.clone()),
+                        "year": d.year,
+                        "creator": d.creator,
+                        "overview": d.overview.unwrap_or_default(),
+                        "cover_url": d.cover_url,
+                    }));
+                }
+            }
+        }
+        DetectedInput::RssUrl { url } => {
+            if let Ok(Ok(pf)) =
+                tokio::time::timeout(timeout_dur, mc_core::providers::itunes_rss::fetch_and_parse_feed(url)).await
+            {
+                external_results.push(json!({
+                    "source": "rss",
+                    "external_id": url,
+                    "media_type": "podcast",
+                    "title": if pf.title.is_empty() { url.clone() } else { pf.title },
+                    "year": serde_json::Value::Null,
+                    "creator": pf.author,
+                    "overview": pf.description,
+                    "cover_url": pf.cover_url,
+                }));
+            }
+        }
+        DetectedInput::Imdb { id } if !cfg.tmdb_api_key.is_empty() => {
+            if let Ok(Ok(res)) = tokio::time::timeout(
+                timeout_dur,
+                mc_core::providers::tmdb::search(id, MediaType::Pelicula, &cfg.tmdb_api_key, &tmdb_lang),
+            )
+            .await
+            {
+                for r in res.into_iter().take(4) {
+                    external_results.push(search_result_to_json(r, MediaType::Pelicula));
+                }
+            }
+        }
+        _ => {}
+    }
+
+    // 2. Búsqueda externa por texto cuando mode == "externo"
+    if mode == "externo" && !q.is_empty() && external_results.is_empty() {
+        match tipo_s.as_str() {
+            "libro" => {
+                if let Ok(Ok(res)) = tokio::time::timeout(
+                    timeout_dur,
+                    mc_core::providers::googlebooks::search(&q, &cfg.google_books_api_key, 8),
+                )
+                .await
+                {
+                    for r in res {
+                        external_results.push(search_result_to_json(r, MediaType::Libro));
+                    }
+                }
+                if external_results.is_empty() {
+                    if let Ok(Ok(res)) = tokio::time::timeout(
+                        timeout_dur,
+                        mc_core::providers::openlibrary::search(&q, 8),
+                    )
+                    .await
+                    {
+                        for r in res {
+                            external_results.push(search_result_to_json(r, MediaType::Libro));
+                        }
+                    }
+                }
+            }
+            "pelicula" => {
+                if !cfg.tmdb_api_key.is_empty() {
+                    if let Ok(Ok(res)) = tokio::time::timeout(
+                        timeout_dur,
+                        mc_core::providers::tmdb::search(&q, MediaType::Pelicula, &cfg.tmdb_api_key, &tmdb_lang),
+                    )
+                    .await
+                    {
+                        for r in res.into_iter().take(8) {
+                            external_results.push(search_result_to_json(r, MediaType::Pelicula));
+                        }
+                    }
+                }
+                if external_results.is_empty() {
+                    let cover = tokio::time::timeout(
+                        timeout_dur,
+                        mc_core::providers::wikipedia::find_cover(&q),
+                    )
+                    .await
+                    .ok()
+                    .and_then(|r| r.ok())
+                    .flatten();
+                    external_results.push(json!({
+                        "source": "wikipedia",
+                        "external_id": q,
+                        "media_type": "pelicula",
+                        "title": q,
+                        "year": serde_json::Value::Null,
+                        "creator": serde_json::Value::Null,
+                        "overview": "",
+                        "cover_url": cover,
+                    }));
+                }
+            }
+            "serie" => {
+                if !cfg.tmdb_api_key.is_empty() {
+                    if let Ok(Ok(res)) = tokio::time::timeout(
+                        timeout_dur,
+                        mc_core::providers::tmdb::search(&q, MediaType::Serie, &cfg.tmdb_api_key, &tmdb_lang),
+                    )
+                    .await
+                    {
+                        for r in res.into_iter().take(8) {
+                            external_results.push(search_result_to_json(r, MediaType::Serie));
+                        }
+                    }
+                }
+                if external_results.is_empty() {
+                    if let Ok(Ok(res)) = tokio::time::timeout(
+                        timeout_dur,
+                        mc_core::providers::tvmaze::search(&q),
+                    )
+                    .await
+                    {
+                        for r in res.into_iter().take(8) {
+                            external_results.push(search_result_to_json(r, MediaType::Serie));
+                        }
+                    }
+                }
+            }
+            "anime" => {
+                if let Ok(Ok(res)) = tokio::time::timeout(
+                    timeout_dur,
+                    mc_core::providers::anilist::search(&q, MediaType::Anime, 8),
+                )
+                .await
+                {
+                    for r in res {
+                        external_results.push(search_result_to_json(r, MediaType::Anime));
+                    }
+                }
+            }
+            "manga" => {
+                if let Ok(Ok(res)) = tokio::time::timeout(
+                    timeout_dur,
+                    mc_core::providers::anilist::search(&q, MediaType::Manga, 8),
+                )
+                .await
+                {
+                    for r in res {
+                        external_results.push(search_result_to_json(r, MediaType::Manga));
+                    }
+                }
+            }
+            "videojuego" => {
+                if let Ok(Ok(res)) = tokio::time::timeout(
+                    timeout_dur,
+                    mc_core::providers::steam_store::search(&q),
+                )
+                .await
+                {
+                    for r in res.into_iter().take(6) {
+                        external_results.push(search_result_to_json(r, MediaType::Videojuego));
+                    }
+                }
+                if !cfg.rawg_api_key.is_empty() {
+                    if let Ok(Ok(res)) = tokio::time::timeout(
+                        timeout_dur,
+                        mc_core::providers::igdb_rawg::rawg_search(&q, &cfg.rawg_api_key, 4),
+                    )
+                    .await
+                    {
+                        for r in res {
+                            external_results.push(search_result_to_json(r, MediaType::Videojuego));
+                        }
+                    }
+                }
+            }
+            "podcast" => {
+                if let Ok(Ok(res)) = tokio::time::timeout(
+                    timeout_dur,
+                    mc_core::providers::itunes_rss::search_itunes(&q, 8),
+                )
+                .await
+                {
+                    for r in res {
+                        external_results.push(search_result_to_json(r, MediaType::Podcast));
+                    }
+                }
+            }
+            _ => {
+                // Mix rápido en paralelo (Todos): libros + TV + juegos Steam + anime AniList
+                let q_b = q.clone();
+                let q_tv = q.clone();
+                let q_g = q.clone();
+                let q_a = q.clone();
+                let gb_key = cfg.google_books_api_key.clone();
+                let tmdb_key = cfg.tmdb_api_key.clone();
+                let tmdb_l = tmdb_lang.clone();
+                let (books, shows, games, animes) = tokio::join!(
+                    tokio::time::timeout(timeout_dur, mc_core::providers::googlebooks::search(&q_b, &gb_key, 3)),
+                    async {
+                        if !tmdb_key.is_empty() {
+                            tokio::time::timeout(
+                                timeout_dur,
+                                mc_core::providers::tmdb::search(&q_tv, MediaType::Serie, &tmdb_key, &tmdb_l),
+                            )
+                            .await
+                        } else {
+                            tokio::time::timeout(timeout_dur, mc_core::providers::tvmaze::search(&q_tv)).await
+                        }
+                    },
+                    tokio::time::timeout(timeout_dur, mc_core::providers::steam_store::search(&q_g)),
+                    tokio::time::timeout(timeout_dur, mc_core::providers::anilist::search(&q_a, MediaType::Anime, 3)),
+                );
+                if let Ok(Ok(res)) = books {
+                    for r in res.into_iter().take(3) {
+                        external_results.push(search_result_to_json(r, MediaType::Libro));
+                    }
+                }
+                if let Ok(Ok(res)) = shows {
+                    for r in res.into_iter().take(3) {
+                        external_results.push(search_result_to_json(r, MediaType::Serie));
+                    }
+                }
+                if let Ok(Ok(res)) = games {
+                    for r in res.into_iter().take(3) {
+                        external_results.push(search_result_to_json(r, MediaType::Videojuego));
+                    }
+                }
+                if let Ok(Ok(res)) = animes {
+                    for r in res.into_iter().take(3) {
+                        external_results.push(search_result_to_json(r, MediaType::Anime));
+                    }
+                }
+            }
+        }
+    }
+
+    let media_types = MediaType::from_str(&tipo_s).ok().into_iter().collect();
+
+    let local_results = if q.is_empty() || mode == "externo" {
         vec![]
     } else {
         state
@@ -320,14 +673,126 @@ pub async fn paleta(
 
     let ctx = json!({
         "q": q,
-        "tipo": params.tipo.unwrap_or_default(),
-        "lang": params.lang.unwrap_or_else(|| user.idioma_preferido.clone()),
-        "mode": params.mode.unwrap_or_else(|| "buscar".to_string()),
+        "tipo": tipo_s,
+        "lang": lang,
+        "mode": mode,
         "detected": detected_info,
         "results": local_results,
+        "external_results": external_results,
         "escala_nota": user.escala_nota.as_str(),
     });
     state.render("partials/paleta_results.html", ctx)
+}
+
+pub async fn descubrir(
+    State(state): State<AppState>,
+    Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
+) -> Response {
+    let user = match require_user_or_redirect(&user_opt) {
+        Ok(u) => u,
+        Err(resp) => return resp,
+    };
+    let existing_titles: std::collections::HashSet<String> = state
+        .db
+        .with_conn(|c| {
+            let mut stmt = c.prepare("SELECT LOWER(TRIM(title)) FROM media_items WHERE usuario_id = ?1")?;
+            let rows = stmt.query_map(rusqlite::params![user.id], |r| r.get::<_, String>(0))?;
+            Ok(rows.filter_map(|x| x.ok()).collect())
+        })
+        .unwrap_or_default();
+
+    let top_creators: Vec<(String, String)> = state
+        .db
+        .with_conn(|c| {
+            let mut stmt = c.prepare(
+                "SELECT creator, media_type FROM media_items
+                 WHERE usuario_id = ?1 AND creator IS NOT NULL AND TRIM(creator) != ''
+                   AND rating_100 IS NOT NULL
+                 ORDER BY rating_100 DESC LIMIT 3",
+            )?;
+            let rows = stmt.query_map(rusqlite::params![user.id], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })?;
+            Ok(rows.filter_map(|x| x.ok()).collect())
+        })
+        .unwrap_or_default();
+
+    let cfg = state.settings_snapshot();
+    let timeout_dur = Duration::from_secs(6);
+    let mut recs: Vec<serde_json::Value> = Vec::new();
+    for (creator, mt_s) in top_creators {
+        let mt = MediaType::from_str(&mt_s).unwrap_or(MediaType::Libro);
+        let found: Vec<ProviderSearchResult> = match mt {
+            MediaType::Libro => tokio::time::timeout(
+                timeout_dur,
+                mc_core::providers::openlibrary::search(&creator, 4),
+            )
+            .await
+            .ok()
+            .and_then(|r| r.ok())
+            .unwrap_or_default(),
+            MediaType::Anime | MediaType::Manga => tokio::time::timeout(
+                timeout_dur,
+                mc_core::providers::anilist::search(&creator, mt, 4),
+            )
+            .await
+            .ok()
+            .and_then(|r| r.ok())
+            .unwrap_or_default(),
+            MediaType::Pelicula | MediaType::Serie if !cfg.tmdb_api_key.is_empty() => {
+                tokio::time::timeout(
+                    timeout_dur,
+                    mc_core::providers::tmdb::search(&creator, mt, &cfg.tmdb_api_key, &cfg.tmdb_language),
+                )
+                .await
+                .ok()
+                .and_then(|r| r.ok())
+                .unwrap_or_default()
+            }
+            MediaType::Serie => tokio::time::timeout(
+                timeout_dur,
+                mc_core::providers::tvmaze::search(&creator),
+            )
+            .await
+            .ok()
+            .and_then(|r| r.ok())
+            .unwrap_or_default(),
+            MediaType::Videojuego => tokio::time::timeout(
+                timeout_dur,
+                mc_core::providers::steam_store::search(&creator),
+            )
+            .await
+            .ok()
+            .and_then(|r| r.ok())
+            .unwrap_or_default(),
+            _ => vec![],
+        };
+        for r in found {
+            if !existing_titles.contains(&r.title.trim().to_lowercase()) {
+                recs.push(search_result_to_json(r, mt));
+            }
+            if recs.len() >= 6 {
+                break;
+            }
+        }
+        if recs.len() >= 6 {
+            break;
+        }
+    }
+
+    state.render(
+        "partials/paleta_results.html",
+        json!({
+            "q": "",
+            "tipo": "",
+            "lang": user.idioma_preferido,
+            "mode": "externo",
+            "detected": serde_json::Value::Null,
+            "results": [],
+            "external_results": recs,
+            "escala_nota": user.escala_nota.as_str(),
+        }),
+    )
 }
 
 #[derive(Deserialize)]

@@ -4,21 +4,170 @@ use axum::{
     response::{IntoResponse, Redirect, Response},
     Form,
 };
-use mc_core::config::provider_assistant_catalog;
+use mc_core::config::{get_setting_kv, provider_assistant_catalog, set_setting_kv};
+use mc_core::db::Database;
 use mc_core::duplicates::{find_duplicates, merge_items};
 use mc_core::exports::{export_csv_utf8_bom, export_json_v2};
 use mc_core::imports::{
     import_games_csv, import_goodreads_csv, import_imdb_csv, import_json_backup,
     import_letterboxd_zip, import_opml_podcasts, import_trakt_csv,
 };
-use mc_core::repo::{list_generos, list_usuarios};
+use mc_core::models::{ImportReport, MediaStatus, MediaType};
+use mc_core::repo::{
+    add_external_id, create_item, list_generos, list_usuarios, NewMediaItem,
+};
 use serde::Deserialize;
 use serde_json::json;
+use std::path::Path as FsPath;
 
 use crate::assets::is_safe_basename;
 use crate::middleware::{require_user_or_redirect, CurrentUser};
 use crate::templates::base_context;
 use crate::AppState;
+
+fn is_steam_auto_sync_enabled(db: &Database) -> bool {
+    db.with_conn(|c| get_setting_kv(c, "STEAM_AUTO_SYNC"))
+        .ok()
+        .flatten()
+        .map(|v| matches!(v.as_str(), "1" | "true" | "yes"))
+        .unwrap_or(false)
+}
+
+pub async fn sync_steam_library_for_user(
+    db: &Database,
+    _data_dir: &FsPath,
+    user_id: i64,
+    api_key: &str,
+    steam_id: &str,
+) -> mc_core::Result<ImportReport> {
+    let games = mc_core::providers::steam_user::fetch_owned_games(api_key, steam_id).await?;
+    let mut created = 0usize;
+    let mut updated = 0usize;
+    let mut skipped = 0usize;
+
+    let mut ach_budget = 10usize;
+    for g in games {
+        let title_trim = g.name.trim();
+        if title_trim.is_empty() {
+            skipped += 1;
+            continue;
+        }
+        let cover_vertical = mc_core::providers::steam_store::vertical_cover_url(&g.app_id);
+
+        let existing_id: Option<(i64, i64)> = db
+            .with_conn(|c| {
+                // 1. Buscar por external_ids ('steam', app_id)
+                let by_ext: Option<(i64, i64)> = c
+                    .query_row(
+                        "SELECT m.id, COALESCE(m.title_locked, 0)
+                         FROM media_items m
+                         JOIN external_ids e ON e.media_item_id = m.id
+                         WHERE m.usuario_id = ?1 AND e.source = 'steam' AND e.external_id = ?2
+                         LIMIT 1",
+                        rusqlite::params![user_id, g.app_id],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .ok();
+                if by_ext.is_some() {
+                    return Ok(by_ext);
+                }
+                // 2. Fallback por título normalizado de videojuego
+                let by_title: Option<(i64, i64)> = c
+                    .query_row(
+                        "SELECT id, COALESCE(title_locked, 0)
+                         FROM media_items
+                         WHERE usuario_id = ?1 AND media_type = 'videojuego' AND LOWER(TRIM(title)) = LOWER(TRIM(?2))
+                         LIMIT 1",
+                        rusqlite::params![user_id, title_trim],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .ok();
+                Ok(by_title)
+            })
+            .unwrap_or(None);
+
+        let ach_pct: Option<f64> = if g.playtime_hours > 0.0 && ach_budget > 0 {
+            ach_budget -= 1;
+            mc_core::providers::steam_user::fetch_achievements(api_key, steam_id, &g.app_id)
+                .await
+                .and_then(|(unlocked, total)| {
+                    if total > 0 {
+                        Some(((unlocked as f64 / total as f64) * 1000.0).round() / 10.0)
+                    } else {
+                        None
+                    }
+                })
+        } else {
+            None
+        };
+
+        if let Some((item_id, _title_locked)) = existing_id {
+            let _ = db.with_conn(|c| {
+                // Guardar playtime_hours (NUNCA hltb_main) y nunca sobrescribir title
+                c.execute(
+                    "UPDATE media_items SET
+                        playtime_hours = CASE WHEN ?1 > COALESCE(playtime_hours, 0) THEN ?1 ELSE playtime_hours END,
+                        plataforma = COALESCE(NULLIF(plataforma, ''), 'Steam'),
+                        storefront = COALESCE(NULLIF(storefront, ''), 'Steam'),
+                        cover_url = COALESCE(NULLIF(cover_url, ''), ?2),
+                        achievements_pct = COALESCE(?3, achievements_pct),
+                        updated_at = datetime('now')
+                     WHERE id = ?4 AND usuario_id = ?5",
+                    rusqlite::params![g.playtime_hours, cover_vertical, ach_pct, item_id, user_id],
+                )?;
+                let _ = add_external_id(c, item_id, "steam", &g.app_id, None);
+                Ok(())
+            });
+            updated += 1;
+        } else {
+            let status = if g.playtime_hours > 0.0 {
+                MediaStatus::EnProgreso
+            } else {
+                MediaStatus::Pendiente
+            };
+            let new_item = NewMediaItem {
+                media_type: Some(MediaType::Videojuego),
+                title: title_trim.to_string(),
+                external_source: Some("steam".to_string()),
+                external_id: Some(g.app_id.clone()),
+                cover_url: Some(cover_vertical),
+                status: Some(status),
+                playtime_hours: if g.playtime_hours > 0.0 {
+                    Some(g.playtime_hours)
+                } else {
+                    None
+                },
+                plataforma: Some("Steam".to_string()),
+                storefront: Some("Steam".to_string()),
+                ..Default::default()
+            };
+            if let Ok(created_item) = db.with_conn(|c| create_item(c, user_id, &new_item)) {
+                let _ = db.with_conn(|c| {
+                    if let Some(pct) = ach_pct {
+                        let _ = c.execute(
+                            "UPDATE media_items SET achievements_pct = ?1 WHERE id = ?2 AND usuario_id = ?3",
+                            rusqlite::params![pct, created_item.id, user_id],
+                        );
+                    }
+                    let _ = add_external_id(c, created_item.id, "steam", &g.app_id, None);
+                    Ok(())
+                });
+                created += 1;
+            } else {
+                skipped += 1;
+            }
+        }
+    }
+
+    Ok(ImportReport {
+        source: "steam".to_string(),
+        created,
+        updated,
+        skipped,
+        errors: vec![],
+        details: vec![],
+    })
+}
 
 pub async fn importar_get(
     State(state): State<AppState>,
@@ -31,9 +180,95 @@ pub async fn importar_get(
     let all_users = state.db.with_conn(list_usuarios).unwrap_or_default();
     let cfg = state.settings_snapshot();
     let mut ctx = base_context(Some(user), &all_users, "importar", "Importar y Exportar");
-    ctx.insert("steam_configured".into(), json!(!cfg.steam_api_key.is_empty() && !cfg.steam_id.is_empty()));
+    ctx.insert(
+        "steam_configured".into(),
+        json!(!cfg.steam_api_key.is_empty() && !cfg.steam_id.is_empty()),
+    );
+    ctx.insert(
+        "steam_auto_sync".into(),
+        json!(is_steam_auto_sync_enabled(&state.db)),
+    );
     ctx.insert("report".into(), json!(null));
     state.render("importar.html", serde_json::Value::Object(ctx))
+}
+
+pub async fn importar_steam_post(
+    State(state): State<AppState>,
+    Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
+) -> Response {
+    let user = match require_user_or_redirect(&user_opt) {
+        Ok(u) => u,
+        Err(resp) => return resp,
+    };
+    let all_users = state.db.with_conn(list_usuarios).unwrap_or_default();
+    let cfg = state.settings_snapshot();
+    let mut ctx = base_context(Some(user), &all_users, "importar", "Importar y Exportar");
+    ctx.insert(
+        "steam_configured".into(),
+        json!(!cfg.steam_api_key.is_empty() && !cfg.steam_id.is_empty()),
+    );
+    ctx.insert(
+        "steam_auto_sync".into(),
+        json!(is_steam_auto_sync_enabled(&state.db)),
+    );
+
+    if cfg.steam_api_key.trim().is_empty() || cfg.steam_id.trim().is_empty() {
+        ctx.insert("report".into(), json!(null));
+        ctx.insert(
+            "error_msg".into(),
+            json!("Configura STEAM_API_KEY y STEAM_ID en Ajustes → Asistente de Claves API para importar tu biblioteca de Steam."),
+        );
+        return state.render("importar.html", serde_json::Value::Object(ctx));
+    }
+
+    match sync_steam_library_for_user(
+        &state.db,
+        &state.data_dir(),
+        user.id,
+        &cfg.steam_api_key,
+        &cfg.steam_id,
+    )
+    .await
+    {
+        Ok(rep) => {
+            state.jobs.record(
+                "sync_steam",
+                "ok",
+                &format!(
+                    "Steam: {} creados, {} actualizados",
+                    rep.created, rep.updated
+                ),
+            );
+            ctx.insert("report".into(), json!(rep));
+            ctx.insert("error_msg".into(), json!(null));
+        }
+        Err(e) => {
+            ctx.insert("report".into(), json!(null));
+            ctx.insert("error_msg".into(), json!(e.to_string()));
+        }
+    }
+    state.render("importar.html", serde_json::Value::Object(ctx))
+}
+
+#[derive(Deserialize)]
+pub struct SteamAutoSyncForm {
+    pub enabled: Option<String>,
+}
+
+pub async fn importar_steam_auto_sync(
+    State(state): State<AppState>,
+    Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
+    Form(form): Form<SteamAutoSyncForm>,
+) -> Response {
+    let _user = match require_user_or_redirect(&user_opt) {
+        Ok(u) => u,
+        Err(resp) => return resp,
+    };
+    let on = matches!(form.enabled.as_deref(), Some("1") | Some("on") | Some("true"));
+    let _ = state
+        .db
+        .with_conn(|c| set_setting_kv(c, "STEAM_AUTO_SYNC", if on { "1" } else { "0" }));
+    Redirect::to("/importar").into_response()
 }
 
 pub async fn importar_post(
@@ -194,17 +429,46 @@ pub async fn generos_renombrar(
     Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
     Form(form): Form<RenombrarGeneroForm>,
 ) -> Response {
-    let _user = match require_user_or_redirect(&user_opt) {
+    let user = match require_user_or_redirect(&user_opt) {
         Ok(u) => u,
         Err(resp) => return resp,
     };
     let nombre = form.nuevo_nombre.trim();
     if !nombre.is_empty() {
+        let uid = user.id;
         let _ = state.db.with_conn(|c| {
+            // Buscar o crear género destino (sin tocar filas de otras cuentas)
             c.execute(
-                "UPDATE OR IGNORE generos SET nombre = ?1 WHERE id = ?2",
-                rusqlite::params![nombre, form.genero_id],
+                "INSERT OR IGNORE INTO generos (nombre) VALUES (?1)",
+                rusqlite::params![nombre],
             )?;
+            let target_id: i64 = c.query_row(
+                "SELECT id FROM generos WHERE nombre = ?1",
+                rusqlite::params![nombre],
+                |r| r.get(0),
+            )?;
+            if target_id != form.genero_id {
+                c.execute(
+                    "INSERT OR IGNORE INTO media_item_generos (media_item_id, genero_id)
+                     SELECT mig.media_item_id, ?1
+                     FROM media_item_generos mig
+                     WHERE mig.genero_id = ?2
+                       AND mig.media_item_id IN (SELECT id FROM media_items WHERE usuario_id = ?3)",
+                    rusqlite::params![target_id, form.genero_id, uid],
+                )?;
+                c.execute(
+                    "DELETE FROM media_item_generos
+                     WHERE genero_id = ?1
+                       AND media_item_id IN (SELECT id FROM media_items WHERE usuario_id = ?2)",
+                    rusqlite::params![form.genero_id, uid],
+                )?;
+                c.execute(
+                    "DELETE FROM generos
+                     WHERE id = ?1
+                       AND NOT EXISTS (SELECT 1 FROM media_item_generos WHERE genero_id = ?1)",
+                    rusqlite::params![form.genero_id],
+                )?;
+            }
             Ok(())
         });
     }
@@ -222,23 +486,31 @@ pub async fn generos_fusionar(
     Extension(CurrentUser(user_opt)): Extension<CurrentUser>,
     Form(form): Form<FusionarGeneroForm>,
 ) -> Response {
-    let _user = match require_user_or_redirect(&user_opt) {
+    let user = match require_user_or_redirect(&user_opt) {
         Ok(u) => u,
         Err(resp) => return resp,
     };
     if form.source_id != form.target_id {
+        let uid = user.id;
         let _ = state.db.with_conn(|c| {
             c.execute(
                 "INSERT OR IGNORE INTO media_item_generos (media_item_id, genero_id)
-                 SELECT media_item_id, ?1 FROM media_item_generos WHERE genero_id = ?2",
-                rusqlite::params![form.target_id, form.source_id],
+                 SELECT mig.media_item_id, ?1
+                 FROM media_item_generos mig
+                 WHERE mig.genero_id = ?2
+                   AND mig.media_item_id IN (SELECT id FROM media_items WHERE usuario_id = ?3)",
+                rusqlite::params![form.target_id, form.source_id, uid],
             )?;
             c.execute(
-                "DELETE FROM media_item_generos WHERE genero_id = ?1",
-                rusqlite::params![form.source_id],
+                "DELETE FROM media_item_generos
+                 WHERE genero_id = ?1
+                   AND media_item_id IN (SELECT id FROM media_items WHERE usuario_id = ?2)",
+                rusqlite::params![form.source_id, uid],
             )?;
             c.execute(
-                "DELETE FROM generos WHERE id = ?1",
+                "DELETE FROM generos
+                 WHERE id = ?1
+                   AND NOT EXISTS (SELECT 1 FROM media_item_generos WHERE genero_id = ?1)",
                 rusqlite::params![form.source_id],
             )?;
             Ok(())

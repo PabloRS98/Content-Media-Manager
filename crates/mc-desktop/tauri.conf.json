@@ -12,7 +12,6 @@
       {
         "label": "main",
         "title": "Media Catalog",
-        "url": "http://127.0.0.1:8000",
         "width": 1280,
         "height": 840,
         "minWidth": 900,
@@ -43,13 +42,6 @@
         "installMode": "currentUser",
         "languages": ["Spanish", "English"]
       }
-    }
-  },
-  "plugins": {
-    "updater": {
-      "endpoints": [
-        "https://github.com/PabloRS98/Content-Media-Manager/releases/latest/download/latest.json"
-      ]
     }
   }
 }
