@@ -1,0 +1,30 @@
+# Ejemplo de docker-compose endurecido para Media Catalog v2.0 (Rust)
+services:
+  media-catalog:
+    build: .
+    image: ghcr.io/pablors98/content-media-manager:latest
+    container_name: media-catalog
+    restart: unless-stopped
+    ports:
+      - "8002:8000"
+    volumes:
+      - media-catalog_data:/data
+    env_file:
+      - .env
+    environment:
+      - TIMEZONE=Europe/Madrid
+      - ALLOWED_HOSTS=*
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  media-catalog_data:

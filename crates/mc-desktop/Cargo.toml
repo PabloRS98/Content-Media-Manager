@@ -2,7 +2,41 @@
 name = "mc-desktop"
 version = "2.0.0"
 edition = "2021"
-description = "Media Catalog v2.0 desktop shell (stub for Macro-Bloque 1)"
+description = "Media Catalog v2.0 desktop shell (Tauri v2 + headless-testable core)"
+
+[features]
+default = []
+gui = [
+    "dep:tauri",
+    "dep:tauri-build",
+    "dep:tauri-plugin-notification",
+    "dep:tauri-plugin-autostart",
+    "dep:tauri-plugin-updater",
+    "dep:tauri-plugin-dialog",
+]
 
 [dependencies]
 mc-core = { path = "../mc-core" }
+mc-server = { path = "../mc-server" }
+axum = { version = "0.8" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "sync", "signal"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+sysinfo = "0.33"
+rusqlite = { version = "0.32", features = ["bundled"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+tauri = { version = "2", features = ["tray-icon"], optional = true }
+tauri-plugin-notification = { version = "2", optional = true }
+tauri-plugin-autostart = { version = "2", optional = true }
+tauri-plugin-updater = { version = "2", optional = true }
+tauri-plugin-dialog = { version = "2", optional = true }
+
+[build-dependencies]
+tauri-build = { version = "2", optional = true }
+
+[dev-dependencies]
+tempfile = "3"

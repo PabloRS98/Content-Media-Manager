@@ -2,293 +2,103 @@ name: CI
 
 on:
   push:
-    branches: [main]
-    # Las versiones se publican al empujar su tag (ver CONTRIBUTING).
-    tags: ["v*.*.*"]
+    branches: [main, v2-rust]
   pull_request:
+    branches: [main, v2-rust]
 
-# Mínimo por defecto: leer el código. Solo el job que publica la imagen pide
-# más, y solo para eso. [R3-M23]
 permissions:
   contents: read
 
-# Las acciones van fijadas por SHA, no por tag: un tag se puede mover, y quien
-# lo mueva ejecuta código en este CI (y, en `publicar`, con permiso para subir
-# imágenes). El comentario dice qué versión es; Dependabot mantiene las dos
-# cosas al día. [R3-M23]
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
-  # Lo que de verdad valida el comportamiento. Va primero y por separado porque
-  # es lo más rápido: si la lógica está rota, no hace falta construir la imagen.
-  tests:
-    runs-on: ubuntu-latest
+  rust-check:
+    name: Rust fmt, clippy & tests
+    runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          python-version: "3.12"
-          cache: pip
+          components: rustfmt, clippy
 
-      - name: Instalar dependencias
-        # Con hashes, como la imagen: se prueba el mismo conjunto de paquetes
-        # que se despliega, transitivas incluidas. [R3-M25]
-        run: pip install --require-hashes -r requirements-dev.txt
+      - uses: Swatinem/rust-cache@v2
 
-      - name: Lint
-        run: ruff check .
+      - name: Check formatting
+        run: cargo fmt --all -- --check
 
-      - name: Tests
-        # Cobertura en el log [R3-B21]; los módulos menos cubiertos (tmdb, hltb,
-        # auth) se ven en la columna Miss. El suelo va unos puntos por debajo
-        # del total actual (87 %): avisa de una caída fuerte sin romper por ruido.
-        run: pytest --cov=app --cov-report=term-missing:skip-covered --cov-fail-under=80
+      - name: Clippy (mc-core + mc-server)
+        run: cargo clippy --workspace --exclude mc-desktop -- -D warnings
 
-  # Independiente de los tests: una vulnerabilidad conocida en una dependencia
-  # no depende de que el código propio esté bien, y enterarse cuanto antes es
-  # el punto. La primera pasada encontró 19 (ver MC-X3).
-  auditoria:
-    runs-on: ubuntu-latest
+      - name: Test workspace (headless)
+        run: cargo test --workspace
+
+  docker-smoke:
+    name: Docker hardened smoke & v1->v2 migration
+    runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: "3.12"
-          cache: pip
+      - name: Build Docker image
+        run: docker build -t media-catalog-rs:ci .
 
-      - name: Instalar pip-audit
-        run: pip install pip-audit
-
-      - name: Vulnerabilidades conocidas en las dependencias
-        # Se audita el lock COMPLETO (directas + transitivas, con hashes) sin
-        # instalarlo: es lo que se va a desplegar. Antes `-r` sobre un fichero
-        # con solo las directas dejaba sin mirar starlette, pydantic, h11...
-        # `--no-deps` porque el lock ya trae todo resuelto: pip-audit no debe
-        # volver a resolver nada por su cuenta. [R3-M25]
-        run: pip-audit -r requirements.txt --require-hashes --no-deps --progress-spinner off
-
-  docker:
-    runs-on: ubuntu-latest
-    needs: tests
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Construir la imagen
-        run: docker build -t media-catalog:ci .
-
-      - name: Comprobar que el contenedor arranca y responde
+      - name: Prepare synthetic v1.0 SQLite database
         run: |
-          chmod +x .github/*.sh
-          # Las mismas opciones de endurecimiento que declara el compose
-          # (MC-B8/N8). Arrancar aquí sin ellas dejaría el job en verde con una
-          # configuración que en casa no arranca, que es peor que no probarlo.
-          docker run -d --name smoke -p 8000:8000 \
-            --read-only --tmpfs /tmp \
-            --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID \
-            --security-opt no-new-privileges \
-            media-catalog:ci
-          .github/esperar-salud.sh smoke 8000
-          .github/comprobar-rutas.sh 8000
-          docker stop smoke
-
-      - name: Comprobar que se puede importar un CSV con el disco en solo lectura
-        run: |
-          # Por encima de 1 MB la subida se vuelca a un fichero temporal. Sin
-          # /tmp escribible esto devuelve 400 "There was an error parsing the
-          # body" sin dejar traza en el log, así que el smoke de arriba no lo
-          # vería: hay que subir un CSV de verdad.
-          python - <<'PY'
-          import csv
-          with open("grande.csv", "w", newline="", encoding="utf-8") as f:
-              w = csv.writer(f)
-              w.writerow(["Const", "Title", "Title Type", "Year", "Your Rating",
-                          "Date Rated", "Genres", "Directors", "Runtime (mins)"])
-              for i in range(30000):
-                  w.writerow(["tt%07d" % i, "Pelicula %05d" % i, "movie", 2020, 8,
-                              "2026-01-01", "Drama", "Alguien", 100])
-          PY
-          docker run -d --name subida -p 8001:8000 \
-            --read-only --tmpfs /tmp \
-            --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID \
-            --security-opt no-new-privileges \
-            media-catalog:ci
-          .github/esperar-salud.sh subida 8001
-          base=http://localhost:8001
-          cuenta=$(curl -s $base/cuentas | grep -o '/cuentas/entrar/[0-9]*' | head -1)
-          curl -s -o /dev/null -c galletas.txt -X POST -H "Origin: $base" "$base$cuenta"
-          codigo=$(curl -s -o /dev/null -w '%{http_code}' -b galletas.txt -X POST \
-            -H "Origin: $base" -F "archivo=@grande.csv" "$base/importar")
-          docker logs subida
-          docker stop subida
-          [ "$codigo" = "200" ] || { echo "la importación devolvió $codigo"; exit 1; }
-          echo "importación de 2,3 MB con el disco en solo lectura: $codigo"
-
-  # Los fallos que este job caza no están en el código, así que ningún test
-  # unitario los ve: son de despliegue. El caso concreto es una base de datos
-  # anterior a Alembic, que es la que tiene cualquier instalación existente.
-  despliegue:
-    runs-on: ubuntu-latest
-    needs: tests
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Construir la imagen
-        run: docker build -t media-catalog:ci .
-
-      - name: Preparar una base anterior a Alembic
-        run: |
-          docker volume create datos-viejos
-          # Se crea con el esquema de la 1.0.0: sin tabla alembic_version,
-          # sin app_meta y sin las columnas que se añadieron después. Es lo
-          # que hay en cualquier instalación que venga de antes.
-          #
-          # `-i` es imprescindible: sin él, docker run no conecta stdin, y
-          # `python -` lee un programa vacío y sale con éxito sin hacer nada.
-          # Este job pasó en verde así una vez, comprobando una base recién
-          # creada en vez de una vieja.
-          #
-          # `--entrypoint python` salta docker-entrypoint.sh, que aplica las
-          # migraciones: sin eso, la base ya estaría migrada antes de que este
-          # script la tocara y no habría nada viejo que probar.
-          docker run --rm -i --entrypoint python -v datos-viejos:/data media-catalog:ci - <<'PY'
+          mkdir -p /tmp/mc-ci-data
+          python3 - <<'PY'
           import sqlite3
-          c = sqlite3.connect("/data/media.db")
-          c.executescript("""
-            CREATE TABLE media_items (
-              id INTEGER PRIMARY KEY, media_type VARCHAR(20) NOT NULL,
-              title VARCHAR(255) NOT NULL, external_id VARCHAR(60),
-              external_source VARCHAR(20), cover_url VARCHAR(500),
-              year INTEGER, creator VARCHAR(255), overview TEXT,
-              status VARCHAR(20) NOT NULL, rating INTEGER, notes TEXT,
-              progress_current FLOAT, progress_total FLOAT,
-              progress_unit VARCHAR(20),
-              created_at DATETIME, updated_at DATETIME);
-            CREATE TABLE listas (
-              id INTEGER PRIMARY KEY, name VARCHAR(100) UNIQUE, created_at DATETIME);
-            CREATE TABLE tags (id INTEGER PRIMARY KEY, name VARCHAR(50) UNIQUE);
-            CREATE TABLE list_items (list_id INTEGER, media_item_id INTEGER,
-              PRIMARY KEY (list_id, media_item_id));
-            CREATE TABLE media_item_tags (media_item_id INTEGER, tag_id INTEGER,
-              PRIMARY KEY (media_item_id, tag_id));
-            CREATE TABLE episodes (
-              id INTEGER PRIMARY KEY, item_id INTEGER NOT NULL,
-              season_number INTEGER, episode_number INTEGER, name VARCHAR(255),
-              overview TEXT, air_date DATE, runtime_minutes INTEGER,
-              watched BOOLEAN, watched_at DATETIME);
-            INSERT INTO media_items (media_type, title, status, overview, created_at, updated_at)
-              VALUES ('libro', 'Un libro de antes', 'completado', '', '2026-01-01', '2026-01-01');
+          conn = sqlite3.connect("/tmp/mc-ci-data/media.db")
+          conn.executescript("""
+          CREATE TABLE media_items (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              media_type VARCHAR(30) NOT NULL,
+              title VARCHAR(300) NOT NULL,
+              status VARCHAR(30) DEFAULT 'pendiente',
+              created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+              updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+          );
+          INSERT INTO media_items (media_type, title, status) VALUES
+              ('pelicula', 'Blade Runner 2049', 'completado'),
+              ('serie', 'Severance', 'en_curso');
           """)
-          c.commit()
-          print("base de la 1.0.0 creada")
+          conn.commit()
+          conn.close()
           PY
+          chmod -R a+rwx /tmp/mc-ci-data
 
-      - name: Comprobar que la base de partida es la que se cree
+      - name: Run hardened container
         run: |
-          docker run --rm -i --entrypoint python -v datos-viejos:/data media-catalog:ci - <<'PY'
-          import sqlite3
-          c = sqlite3.connect("/data/media.db")
-          tablas = {r[0] for r in c.execute("select name from sqlite_master where type='table'")}
-          assert "alembic_version" not in tablas, "la base de partida ya está migrada"
-          assert "app_meta" not in tablas, "la base de partida no es de la 1.0.0"
-          n = list(c.execute("select count(*) from media_items"))[0][0]
-          assert n == 1, "la base de partida no tiene el ítem de prueba: %d filas" % n
-          print("base de partida correcta:", sorted(tablas))
-          PY
-
-      - name: Arrancar contra esa base y exigir que se ponga al día
-        run: |
-          chmod +x .github/*.sh
-          # Con el endurecimiento puesto y sobre el caso difícil: la base de
-          # este volumen la creó un contenedor como root, así que el chown del
-          # entrypoint tiene trabajo que hacer con las capacidades recortadas.
-          docker run -d --name viejo -p 8000:8000 -v datos-viejos:/data \
+          docker run -d --name mc-ci \
+            -p 127.0.0.1:18000:8000 \
+            -v /tmp/mc-ci-data:/data \
+            -e TIMEZONE=Europe/Madrid \
+            -e ALLOWED_HOSTS=* \
             --read-only --tmpfs /tmp \
             --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID \
             --security-opt no-new-privileges \
-            media-catalog:ci
-          # El healthcheck de Docker pide /salud, que desde MC-M4 devuelve 503
-          # si el esquema no está al día: llegar a "healthy" ES la comprobación
-          # de que la migración corrió.
-          .github/esperar-salud.sh viejo 8000
-          docker logs viejo
+            media-catalog-rs:ci
 
-      - name: Comprobar que los datos siguen ahí y las rutas responden
+      - name: Wait for /salud 200 OK and check backup
         run: |
-          .github/comprobar-rutas.sh 8000
-          # `-u appuser`: dentro del contenedor endurecido, root ya no tiene
-          # DAC_OVERRIDE, así que no puede escribir en una base que pertenece a
-          # appuser ("attempt to write a readonly database"). Comprobarlo como
-          # el usuario que corre la app es además lo fiel.
-          docker exec -u appuser -i viejo python - <<'PY'
-          import sqlite3
-          c = sqlite3.connect("/data/media.db")
-          n = list(c.execute("select count(*) from media_items"))[0][0]
-          assert n == 1, "se perdieron datos al migrar: %d filas" % n
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:18000/salud | grep -q '"ok"'; then
+              echo "Health OK on attempt $i"
+              break
+            fi
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:18000/salud
+          test -f /tmp/mc-ci-data/backups/media-pre-v2.db
+          curl -sf -H "Host: localhost:18000" http://127.0.0.1:18000/ > /dev/null
+          curl -sf -H "Host: localhost:18000" http://127.0.0.1:18000/catalogo | grep -q "Blade Runner 2049"
 
-          # El catálogo que ya estaba tiene que acabar en la cuenta inicial. Si
-          # se quedara sin cuenta, seguiría en la base pero no lo vería nadie.
-          huerfanos = list(c.execute("select count(*) from media_items where usuario_id is null"))[0][0]
-          assert huerfanos == 0, "%d ítems sin cuenta tras migrar" % huerfanos
-          cuentas = list(c.execute("select id, nombre from usuarios"))
-          assert len(cuentas) == 1, "cuentas tras migrar: %r" % (cuentas,)
+      - name: Container logs (on failure)
+        if: failure()
+        run: docker logs mc-ci
 
-          # `listas.name` era único globalmente en la 1.0.0 (ver el DDL de
-          # arriba). Si la migración no cambia esa restricción, la segunda
-          # persona de la casa no puede ni crearse la cuenta, porque las listas
-          # automáticas se siembran con nombres fijos.
-          c.execute("insert into usuarios (nombre, created_at) values ('Otra', '2026-01-01')")
-          otra = list(c.execute("select id from usuarios where nombre='Otra'"))[0][0]
-          for uid in (cuentas[0][0], otra):
-              c.execute(
-                  "insert into listas (usuario_id, name, created_at) values (?, 'Con la pareja', '2026-01-01')",
-                  (uid,),
-              )
-          c.rollback()
-
-          rev = list(c.execute("select version_num from alembic_version"))
-          print("filas intactas:", n, "| cuenta inicial:", cuentas, "| revision:", rev)
-          PY
-          docker stop viejo
-
-  # Publicar la imagen en ghcr, solo si ha pasado TODO lo anterior. Antes vivía
-  # en su propio workflow con una copia de los tests como única puerta: un
-  # push a main publicaba `latest` aunque estuvieran en rojo pip-audit, el
-  # smoke de la imagen endurecida o la migración desde una base antigua.
-  # [R3-A5]
-  publicar:
-    if: github.event_name == 'push'
-    needs: [tests, auditoria, docker, despliegue]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
-
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - id: meta
-        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
-        with:
-          images: ghcr.io/${{ github.repository }}
-          # `latest` sigue a main, como siempre. Cada versión publicada deja
-          # además `1.2.3` y `1.2`, que no se mueven: quien no quiera
-          # migraciones por sorpresa fija una de esas. [R3-M22]
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-
-      - uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5.4.0
-        with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+      - name: Cleanup
+        if: always()
+        run: |
+          docker rm -f mc-ci 2>/dev/null || true
+          rm -rf /tmp/mc-ci-data

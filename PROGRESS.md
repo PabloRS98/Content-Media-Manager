@@ -72,3 +72,41 @@
 
 ### Siguiente paso concreto (Macro-Bloque 3)
 - Implementar `crates/mc-desktop` arrancando `mc-server::serve` embebido en `127.0.0.1:<puerto_efimero>` dentro de WebView/tray de escritorio.
+
+## Macro-Bloque 3: `mc-desktop` (Tauri v2) + Docker endurecido + CI/CD Multi-OS + Preview `:8092` — COMPLETADO
+
+- **Rama**: `v2-rust`
+- **Tests y Clippy**: `cargo test --workspace` (37/37 tests en verde: `mc-core` 22 unit + 5 integration, `mc-server` 3 integration, `mc-desktop` 7 unit) y `cargo clippy --workspace --exclude mc-desktop -- -D warnings` (0 errores).
+- **Cuota 5h al cerrar**: `17.0%` (`5h_rem=0.1703`, reset `2026-12-25T06:17:53Z`).
+
+### `crates/mc-desktop` (Tauri v2 con feature opcional `gui`)
+- `Cargo.toml` y `build.rs`: feature `gui` desacoplada para compilar/testear la lógica en headless Linux sin `libwebkit2gtk-4.1-dev`; en Windows/macOS/Linux con WebKit y GitHub Actions compila `--features gui`.
+- `tauri.conf.json` e `icons/`: generado set completo (`32x32.png`, `128x128.png`, `128x128@2x.png`, `icon.png`, `icon.ico`, `icon.icns`) desde `assets/static/icon-512.png`, identifier `com.pablors.mediacatalog`, targets `["msi", "nsis", "deb", "appimage", "dmg"]`.
+- `src/launcher.rs`: arranca `mc-server` embebido en `127.0.0.1:0` (modo `Local` / `SyncDocker`) o devuelve URL normalizada (`RemoteDocker`).
+- `src/game_tracker.rs`: monitor de procesos con `sysinfo` que normaliza `.exe`/mayúsculas y acumula `playtime_hours` en SQLite sin duplicados.
+- `src/updater.rs`: parser semver + comprobación contra GitHub Releases API (`PabloRS98/Content-Media-Manager/releases/latest`) con selección de asset por SO.
+- `src/tray.rs`: menú System Tray (*Abrir*, *Buscar / Añadir (`Ctrl+K`)*, *+1 episodio rápido*, *Cambiar carpeta de datos*, *Arrancar con el sistema*, *Minimizar a bandeja*, *Salir*).
+- `src/main.rs`: modo GUI Tauri v2 (tray, cierre configurable, selector nativo de carpeta para `bootstrap.toml`, notificaciones, autostart, updater, `game_tracker`) y modo CLI headless (`--print-config`, `--check-update`, servidor en `127.0.0.1:0`).
+
+### Docker endurecido y GitHub Actions
+- `crates/mc-server/src/main.rs`: añadido flag `--healthcheck` nativo en Rust (~10 ms, sin Python ni curl).
+- `Dockerfile`, `docker-entrypoint.sh`, `.dockerignore`, `docker-compose.v2.yml`: multi-stage (`rust:1-bookworm` → `debian:bookworm-slim` + `ca-certificates` + `gosu`), binario `mc-server` stripped de `19 MB`, imagen total `157 MB`, `read_only`, `cap_drop: ALL`, `no-new-privileges`, `chown` condicional rápido.
+- `.github/workflows/ci.yml`: `rust-check` (`fmt`, `clippy`, `test`) + `docker-smoke` endurecido con migración sintética v1.0.
+- `.github/workflows/release.yml`: Docker multi-arch (`linux/amd64`, `linux/arm64`) a GHCR + matriz Tauri v2 (`windows-latest` `.msi`/`.exe`, `ubuntu-22.04` `.deb`/`.AppImage`, `macos-latest` `.dmg`).
+- `README-v2.md`: guía breve de Docker, instaladores y migración v1→v2.
+
+### Preview real en vivo (`:8092`, sin tocar `:8002`)
+- Imagen: `media-catalog-rs:v2-preview` (`157 MB`, binario `19 MB`).
+- Contenedor `media-catalog-v2-preview` en `healthy`, logs limpios, backup automático `media-pre-v2.db` (`1012K`) creado.
+- Contenedor original `media-catalog` (`:8002`) intacto: `Up 4 days (healthy)`.
+- Tiempos de respuesta (`Host: localhost:8092`):
+  - `/salud`: `200` (`1.2 ms`)
+  - `/`: `200` (`44.0 ms`, auto-login `Pablo`)
+  - `/catalogo`: `200` (`9.3 ms`)
+  - `/listas`: `200` (`4.3 ms`)
+  - `/sagas`: `200` (`2.1 ms`)
+  - `/actividad`: `200` (`7.4 ms`)
+  - `/calendario`: `200` (`3.9 ms`)
+  - `/estadisticas`: `200` (`5.2 ms`)
+  - `/ajustes`: `200` (`1.4 ms`)
+  - `/estado`: `200` (`2.1 ms`)
