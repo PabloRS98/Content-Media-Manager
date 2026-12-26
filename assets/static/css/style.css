@@ -1802,6 +1802,13 @@ a.hsum:hover { border-color: var(--border-2); text-decoration: none; transform: 
     background: var(--accent);
     flex-shrink: 0;
 }
+.mc-brand-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    flex-shrink: 0;
+    display: block;
+}
 .mc-nav-group summary {
     list-style: none;
     cursor: pointer;

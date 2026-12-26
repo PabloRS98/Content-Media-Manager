@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% if page_title %}{{ page_title }} · {% endif %}Helicon</title>
     <link rel="icon" href="{{ static_url('favicon.svg') }}" type="image/svg+xml">
+    <link rel="icon" href="{{ static_url('icon-192.png') }}" type="image/png" sizes="192x192">
     <link rel="manifest" href="{{ static_url('manifest.webmanifest') }}">
     <link rel="apple-touch-icon" href="{{ static_url('apple-touch-icon.png') }}">
     <script src="{{ static_url('js/tema.js') }}"></script>
@@ -14,7 +15,7 @@
 <div class="mc-shell">
     <aside class="mc-sidebar" aria-label="Navegación principal">
         <a href="/" class="mc-brand">
-            <span class="mc-brand-dot" aria-hidden="true"></span>
+            <img src="{{ static_url('icon-192.png') }}" alt="" width="28" height="28" class="mc-brand-icon">
             <span>Helicon</span>
         </a>
 

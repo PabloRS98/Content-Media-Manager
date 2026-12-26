@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/static/icon-512.png" alt="Helicon logo" width="112" height="112">
+</p>
+
 # Helicon
 
 [![CI](https://github.com/PabloRS98/Helicon/actions/workflows/ci.yml/badge.svg)](https://github.com/PabloRS98/Helicon/actions/workflows/ci.yml)
